@@ -42,7 +42,7 @@ xattr -d com.apple.quarantine ./tsfixer
 ドロップの目立ち方は映像や音声の内容によって変わるため、補完の手法はコマンドラインオプションで指定できます。映像と音声でそれぞれ独立に選択可能です。いずれの手法も再エンコードは行わず、損傷した箇所のデータのみを差し替えます。
 
 ```sh
-tsfixer --video freeze --audio silence input.ts output.ts
+tsfixer  input.ts output.ts --video freeze --audio silence
 ```
 
 ### 映像 (`--video`)
@@ -77,3 +77,15 @@ tsfixer --video freeze --audio silence input.ts output.ts
 - [損傷GOPのみを再エンコードする映像の補完 (外部ffmpegの利用)](https://github.com/aethiopicuschan/tsfixer/issues/3)
 
 また、バグ報告や機能要望も[Issues](https://github.com/aethiopicuschan/tsfixer/issues)にて受け付けています。PRでの修正提案も歓迎しています。
+
+## オプション
+
+以下のコマンドラインオプションが利用可能です。`--help`で表示されるヘルプにも同じ内容が記載されています。
+
+```
+Flags:
+  -h, --help       help for tsfixer
+  -l, --list       List supported fixers and exit
+      --no-color   Disable colored output
+  -v, --version    version for tsfixer
+```

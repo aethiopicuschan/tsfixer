@@ -14,11 +14,14 @@ const (
 	ansiReset = "\x1b[0m"
 )
 
+// colorDisabled is set when colored output is disabled by the --no-color flag.
+var colorDisabled bool
+
 // supportsColor reports whether escape sequences for colors can be written to w.
 // Colors are disabled when w is not a terminal, such as a file or a pipe,
-// and when the NO_COLOR environment variable is set.
+// when the --no-color flag is given, and when the NO_COLOR environment variable is set.
 func supportsColor(w io.Writer) bool {
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+	if colorDisabled || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
 		return false
 	}
 	f, ok := w.(*os.File)
