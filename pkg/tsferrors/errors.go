@@ -3,6 +3,10 @@ package tsferrors
 import "errors"
 
 var (
+	// ErrInputFileNotFound is returned when the input file does not exist.
+	ErrInputFileNotFound = errors.New("input file not found")
+	// ErrOutputFileAlreadyExists is returned when the output file already exists and overwrite is not allowed.
+	ErrOutputFileAlreadyExists = errors.New("output file already exists")
 	// ErrFailedToReadBuildInfo is returned when the build info cannot be read.
 	ErrFailedToReadBuildInfo = errors.New("failed to read build info")
 	// ErrFailedToWrite is returned when writing fails.

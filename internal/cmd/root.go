@@ -8,15 +8,19 @@ import (
 	"github.com/aethiopicuschan/tsfixer/internal/update"
 	"github.com/aethiopicuschan/tsfixer/pkg/fixer"
 	"github.com/aethiopicuschan/tsfixer/pkg/fixer/types"
+	"github.com/aethiopicuschan/tsfixer/pkg/fs"
 	"github.com/aethiopicuschan/tsfixer/pkg/tsferrors"
 	"github.com/spf13/cobra"
 )
 
 const (
-	flagList    = "list"
-	flagNoColor = "no-color"
-	flagAudio   = "audio"
-	flagVideo   = "video"
+	flagList      = "list"
+	flagNoColor   = "no-color"
+	flagAudio     = "audio"
+	flagVideo     = "video"
+	flagInput     = "input"
+	flagOutput    = "output"
+	flagOverwrite = "overwrite"
 
 	// defaultFixerName is the name of the fixer used when no fixer is specified.
 	defaultFixerName = "none"
@@ -29,18 +33,61 @@ var rootCmd = &cobra.Command{
 	RunE:          run,
 	SilenceUsage:  true,
 	SilenceErrors: true,
-	Example:       "tsfixer  input.ts output.ts --video freeze --audio silence",
+	Example:       "tsfixer --input input.ts --output output.ts --video freeze --audio silence",
 	// The flags are already written in Use, so do not append "[flags]" to the usage line.
 	DisableFlagsInUseLine: true,
 }
 
 func run(cmd *cobra.Command, args []string) (err error) {
+	// List
 	list, err := cmd.Flags().GetBool(flagList)
 	if err != nil {
 		return
 	}
 	if list {
 		return printFixers(cmd.OutOrStdout())
+	}
+
+	// Input and output paths
+	inputPath, err := cmd.Flags().GetString(flagInput)
+	if err != nil {
+		return
+	}
+	exist := fs.IsExist(inputPath)
+	if !exist {
+		err = tsferrors.ErrInputFileNotFound
+		return
+	}
+	outputPath, err := cmd.Flags().GetString(flagOutput)
+	if err != nil {
+		return
+	}
+	overwrite, err := cmd.Flags().GetBool(flagOverwrite)
+	if err != nil {
+		return
+	}
+	if fs.IsExist(outputPath) {
+		// If the overwrite flag is set, remove the existing output file. Otherwise, return an error indicating that the output file already exists.
+		if overwrite {
+			err = fs.Remove(outputPath)
+		} else {
+			err = tsferrors.ErrOutputFileAlreadyExists
+		}
+		if err != nil {
+			return
+		}
+	}
+
+	// Fix
+	ok, videoFixer := fixer.GetFixer(types.TypeVideo, defaultFixerName)
+	if !ok {
+		err = tsferrors.ErrUnsupportedFixer
+		return
+	}
+	ok, audioFixer := fixer.GetFixer(types.TypeAudio, defaultFixerName)
+	if !ok {
+		err = tsferrors.ErrUnsupportedFixer
+		return
 	}
 	// Make sure that the specified fixers are supported.
 	for _, target := range []struct {
@@ -54,15 +101,26 @@ func run(cmd *cobra.Command, args []string) (err error) {
 		if name, err = cmd.Flags().GetString(target.flag); err != nil {
 			return
 		}
-		if ok, _ := fixer.GetFixer(target.t, name); !ok {
+		if ok, fixer := fixer.GetFixer(target.t, name); !ok {
 			err = tsferrors.ErrUnsupportedFixer
 			return
+		} else {
+			switch target.t {
+			case types.TypeVideo:
+				videoFixer = fixer
+			case types.TypeAudio:
+				audioFixer = fixer
+			}
 		}
 	}
-	// Show help when no input path is given.
-	if len(args) == 0 {
-		return cmd.Help()
-	}
+
+	// Show tool name with version
+	printInfo(cmd.OutOrStdout(), fmt.Sprintf("tsfixer version %s", GetVersion()))
+
+	// Show the selected fixers for video and audio.
+	printInfo(cmd.OutOrStdout(), fmt.Sprintf("Selected video fixer: %s", videoFixer.Name()))
+	printInfo(cmd.OutOrStdout(), fmt.Sprintf("Selected audio fixer: %s", audioFixer.Name()))
+
 	return
 }
 
@@ -99,6 +157,9 @@ func Execute() (err error) {
 func init() {
 	rootCmd.Flags().BoolP(flagList, "l", false, "List supported fixers and exit")
 	rootCmd.Flags().Bool(flagNoColor, false, "Disable colored output")
+	rootCmd.Flags().StringP(flagInput, "i", "", "Path to the input TS file")
+	rootCmd.Flags().StringP(flagOutput, "o", "", "Path to the output TS file")
 	rootCmd.Flags().String(flagAudio, defaultFixerName, "Name of the fixer for audio")
 	rootCmd.Flags().String(flagVideo, defaultFixerName, "Name of the fixer for video")
+	rootCmd.Flags().BoolP(flagOverwrite, "w", false, "Overwrite the output file if it already exists")
 }
