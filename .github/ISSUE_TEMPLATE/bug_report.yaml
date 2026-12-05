@@ -1,0 +1,120 @@
+name: バグ報告
+description: 不具合や期待と異なる動作の報告
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        報告ありがとうございます。原因の調査をしやすくするため、わかる範囲でご記入ください。
+
+        **録画したTSファイルそのものは添付しないでください。** 放送コンテンツは著作物のため、Issueへのアップロードはご遠慮ください。
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 概要
+      description: 何が起きたのかを簡潔に記入してください。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      description: 実行したコマンドやオプションを含めて記入してください。
+      placeholder: |
+        1. `tsfixer input.ts output.ts` を実行
+        2. 出力されたファイルを再生
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待する動作
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 実際の動作
+      description: エラーメッセージが出ている場合は、下の「ログ・出力」欄に貼り付けてください。
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: tsfixerのバージョン
+      description: リリースのタグ名、または `go install` で指定したバージョン・コミットを記入してください。
+      placeholder: v1.0.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: インストール方法
+      options:
+        - Releasesからダウンロード
+        - go install
+        - ソースからビルド
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - その他
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: OSのバージョン
+      placeholder: Windows 11 24H2 / macOS 15.2 / Ubuntu 24.04 など
+
+  - type: dropdown
+    id: arch
+    attributes:
+      label: アーキテクチャ
+      options:
+        - amd64 (x86_64)
+        - arm64
+        - その他・不明
+    validations:
+      required: true
+
+  - type: textarea
+    id: ts_info
+    attributes:
+      label: TSファイルについて
+      description: 放送波の種類、録画に使用したソフトウェアやチューナー、ドロップの発生状況など、わかる範囲で記入してください。
+      placeholder: |
+        - 放送波: 地上デジタル / BS / CS
+        - 録画ソフト: EDCB など
+        - チューナー:
+        - ドロップ数や発生箇所:
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: ログ・出力
+      description: tsfixerの出力やエラーメッセージを貼り付けてください。自動的にコードブロックとして整形されます。
+      render: shell
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: 補足
+      description: その他、参考になりそうな情報があれば記入してください。

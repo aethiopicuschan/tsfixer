@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # =========================================================
+  # 1. Cross build (CGO-free; tar.gz for linux/darwin, zip for windows)
+  # =========================================================
+  build:
+    name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+          - goos: windows
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build
+        id: build
+        shell: bash
+        env:
+          CGO_ENABLED: 0
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+
+          BASE="tsfixer_${GOOS}_${GOARCH}"
+          mkdir -p dist work
+
+          cp LICENSE work/
+
+          if [[ "$GOOS" == "windows" ]]; then
+            # zip can be extracted on Windows without extra tools.
+            NAME="${BASE}.zip"
+            go build -trimpath -ldflags="-s -w" -o work/tsfixer.exe .
+            (cd work && zip -9 "../dist/${NAME}" tsfixer.exe LICENSE)
+            unzip -l "dist/${NAME}"
+          else
+            # tar keeps the executable bit, so no chmod is needed after extraction.
+            NAME="${BASE}.tar.gz"
+            go build -trimpath -ldflags="-s -w" -o work/tsfixer .
+            chmod 0755 work/tsfixer
+            tar -C work --owner=0 --group=0 --numeric-owner -czf "dist/${NAME}" tsfixer LICENSE
+            tar -tvzf "dist/${NAME}"
+          fi
+
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: dist/${{ steps.build.outputs.name }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # =========================================================
+  # 2. Create the release (only if every build succeeded)
+  # =========================================================
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          ls -l dist
+
+          ARGS=(--verify-tag --generate-notes --title "$TAG")
+          # Tags like v1.0.0-rc.1 are published as pre-releases.
+          if [[ "$TAG" == *-* ]]; then
+            ARGS+=(--prerelease)
+          fi
+
+          gh release create "$TAG" dist/* "${ARGS[@]}"
