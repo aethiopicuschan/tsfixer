@@ -10,7 +10,7 @@ import (
 	"github.com/aethiopicuschan/tsfixer/internal/cmd"
 )
 
-func TestPrintInfoAndWarn(t *testing.T) {
+func TestPrintLabeled(t *testing.T) {
 	t.Parallel()
 
 	testcases := []struct {
@@ -22,6 +22,8 @@ func TestPrintInfoAndWarn(t *testing.T) {
 		{name: "info message", print: cmd.PrintInfo, msg: "something happened", want: "Info: something happened\n"},
 		{name: "info empty", print: cmd.PrintInfo, msg: "", want: "Info: \n"},
 		{name: "info multibyte", print: cmd.PrintInfo, msg: "更新があります", want: "Info: 更新があります\n"},
+		{name: "error message", print: cmd.PrintError, msg: "something happened", want: "Error: something happened\n"},
+		{name: "error empty", print: cmd.PrintError, msg: "", want: "Error: \n"},
 		{name: "warn message", print: cmd.PrintWarn, msg: "something happened", want: "Warning: something happened\n"},
 		{name: "warn empty", print: cmd.PrintWarn, msg: "", want: "Warning: \n"},
 		{name: "warn multibyte", print: cmd.PrintWarn, msg: "更新の確認に失敗しました", want: "Warning: 更新の確認に失敗しました\n"},

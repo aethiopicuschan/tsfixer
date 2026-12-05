@@ -31,4 +31,6 @@ var (
 	ErrPESTooLarge = errors.New("PES packet too large")
 	// ErrInvalidEmit is returned when a handler emits units out of order or emits a foreign unit.
 	ErrInvalidEmit = errors.New("invalid emit")
+	// ErrUnsupportedFixer is returned when the specified fixer is not supported.
+	ErrUnsupportedFixer = errors.New("unsupported fixer")
 )

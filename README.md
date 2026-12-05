@@ -42,8 +42,11 @@ xattr -d com.apple.quarantine ./tsfixer
 ドロップの目立ち方は映像や音声の内容によって変わるため、補完の手法はコマンドラインオプションで指定できます。映像と音声でそれぞれ独立に選択可能です。いずれの手法も再エンコードは行わず、損傷した箇所のデータのみを差し替えます。
 
 ```sh
-tsfixer  input.ts output.ts --video freeze --audio silence
+# コマンドの実行例
+tsfixer input.ts output.ts --video freeze --audio silence
 ```
+
+なお、`video`と`audio`のオプションは省略可能で、既定ではどちらも `none` となっています。つまり、補完を行うことなく出力します。
 
 ### 映像 (`--video`)
 
@@ -53,16 +56,16 @@ tsfixer  input.ts output.ts --video freeze --audio silence
 | `freeze` (既定) | 損傷したピクチャと、それを参照するピクチャを、直前の正常な絵のコピーに置き換えます。 | ブロックノイズの代わりに、1箇所の損傷につき最大0.5秒程度の静止になります。 |
 | `slice` | 損傷した行(スライス)のみを、直前の正常な絵の同じ位置のコピーに置き換えます。 | 静止が画面の一部の帯に限定されます。動きの大きい場面では帯がずれて見えることがあります。 |
 | `trim` | 損傷したデータを取り除くだけに留め、補完は再生側のデコーダに任せます。 | 再生ソフトやエンコーダの実装に依存します。 |
-| `none` | 映像の補完を行いません。 | - |
+| `none` (既定) | 映像の補完を行いません。 | - |
 
 ### 音声 (`--audio`)
 
 <!-- prettier-ignore -->
 | 値 | 内容 | 聞こえ方 |
 | --- | --- | --- |
-| `silence` (既定) | 損傷したフレームを、同じチャンネル構成の無音フレームに置き換えます。 | ノイズの代わりに、ごく短い無音になります。 |
+| `silence` | 損傷したフレームを、同じチャンネル構成の無音フレームに置き換えます。 | ノイズの代わりに、ごく短い無音になります。 |
 | `repeat` | 1フレームのみの欠損に限り、直前の正常なフレームを複製します。それ以上の欠損は`silence`と同じ扱いになります。 | 持続音では無音より目立ちにくくなります。 |
-| `none` | 音声の補完を行いません。 | - |
+| `none` (既定) | 音声の補完を行いません。 | - |
 
 欠落した分と同じ数のピクチャ・フレームを補うため、映像と音声の同期や全体の再生時間は変わりません。ただし、`trim`と`none`は欠落した分を補わないため、この限りではありません。
 
@@ -77,15 +80,3 @@ tsfixer  input.ts output.ts --video freeze --audio silence
 - [損傷GOPのみを再エンコードする映像の補完 (外部ffmpegの利用)](https://github.com/aethiopicuschan/tsfixer/issues/3)
 
 また、バグ報告や機能要望も[Issues](https://github.com/aethiopicuschan/tsfixer/issues)にて受け付けています。PRでの修正提案も歓迎しています。
-
-## オプション
-
-以下のコマンドラインオプションが利用可能です。`--help`で表示されるヘルプにも同じ内容が記載されています。
-
-```
-Flags:
-  -h, --help       help for tsfixer
-  -l, --list       List supported fixers and exit
-      --no-color   Disable colored output
-  -v, --version    version for tsfixer
-```

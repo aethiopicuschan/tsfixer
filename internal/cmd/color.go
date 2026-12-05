@@ -8,6 +8,8 @@ import (
 const (
 	// ansiBoldCyan is the escape sequence that starts bold cyan text.
 	ansiBoldCyan = "\x1b[1;36m"
+	// ansiBoldRed is the escape sequence that starts bold red text.
+	ansiBoldRed = "\x1b[1;31m"
 	// ansiBoldYellow is the escape sequence that starts bold yellow text.
 	ansiBoldYellow = "\x1b[1;33m"
 	// ansiReset is the escape sequence that resets the text attributes.

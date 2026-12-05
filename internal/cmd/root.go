@@ -6,6 +6,8 @@ import (
 	"os"
 
 	"github.com/aethiopicuschan/tsfixer/internal/update"
+	"github.com/aethiopicuschan/tsfixer/pkg/fixer"
+	"github.com/aethiopicuschan/tsfixer/pkg/fixer/types"
 	"github.com/aethiopicuschan/tsfixer/pkg/tsferrors"
 	"github.com/spf13/cobra"
 )
@@ -13,6 +15,11 @@ import (
 const (
 	flagList    = "list"
 	flagNoColor = "no-color"
+	flagAudio   = "audio"
+	flagVideo   = "video"
+
+	// defaultFixerName is the name of the fixer used when no fixer is specified.
+	defaultFixerName = "none"
 )
 
 var rootCmd = &cobra.Command{
@@ -34,6 +41,23 @@ func run(cmd *cobra.Command, args []string) (err error) {
 	}
 	if list {
 		return printFixers(cmd.OutOrStdout())
+	}
+	// Make sure that the specified fixers are supported.
+	for _, target := range []struct {
+		flag string
+		t    types.Type
+	}{
+		{flag: flagVideo, t: types.TypeVideo},
+		{flag: flagAudio, t: types.TypeAudio},
+	} {
+		var name string
+		if name, err = cmd.Flags().GetString(target.flag); err != nil {
+			return
+		}
+		if ok, _ := fixer.GetFixer(target.t, name); !ok {
+			err = tsferrors.ErrUnsupportedFixer
+			return
+		}
 	}
 	// Show help when no input path is given.
 	if len(args) == 0 {
@@ -65,11 +89,16 @@ func Execute() (err error) {
 	}
 	err = nil
 
-	// Execute the root command and return any errors that occur during execution.
-	return rootCmd.Execute()
+	// Execute the root command and report any errors that occur during execution.
+	if err = rootCmd.Execute(); err != nil {
+		printError(rootCmd.ErrOrStderr(), err.Error())
+	}
+	return
 }
 
 func init() {
 	rootCmd.Flags().BoolP(flagList, "l", false, "List supported fixers and exit")
 	rootCmd.Flags().Bool(flagNoColor, false, "Disable colored output")
+	rootCmd.Flags().String(flagAudio, defaultFixerName, "Name of the fixer for audio")
+	rootCmd.Flags().String(flagVideo, defaultFixerName, "Name of the fixer for video")
 }

@@ -12,7 +12,7 @@ import (
 
 // printFixers writes the names of the supported fixers to w, grouped by type.
 func printFixers(w io.Writer) (err error) {
-	fixers := fixer.GetFixer()
+	fixers := fixer.GetFixers()
 	if _, err = fmt.Fprintf(w, "List of supported fixers:\n\n"); err != nil {
 		err = errors.Join(err, tsferrors.ErrFailedToWrite)
 		return
@@ -45,6 +45,12 @@ func printInfo(w io.Writer, msg string) (err error) {
 // The label is highlighted when w is a terminal that supports colors.
 func printWarn(w io.Writer, msg string) (err error) {
 	return printLabeled(w, "Warning:", ansiBoldYellow, msg)
+}
+
+// printError writes an error message to w.
+// The label is highlighted when w is a terminal that supports colors.
+func printError(w io.Writer, msg string) (err error) {
+	return printLabeled(w, "Error:", ansiBoldRed, msg)
 }
 
 // printLabeled writes msg to w with a label in front of it.
