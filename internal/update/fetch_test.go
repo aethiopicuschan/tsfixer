@@ -78,7 +78,7 @@ func TestFetchLatestVersion(t *testing.T) {
 		{
 			name:   "pre-releases and other tags are ignored",
 			status: http.StatusOK,
-			body:   advertisement("refs/tags/v1.0.0", "refs/tags/v2.0.0-rc.1", "refs/tags/nightly", "refs/tags/2.0.0", "refs/tags/v3.0", "refs/tags/v03.0.0"),
+			body:   advertisement("refs/tags/v1.0.0", "refs/tags/v2.0.0-rc.1", "refs/tags/v9.0.0+build", "refs/tags/nightly", "refs/tags/2.0.0", "refs/tags/v3.0", "refs/tags/v03.0.0"),
 			want:   "v1.0.0",
 		},
 		{

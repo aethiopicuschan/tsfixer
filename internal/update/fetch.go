@@ -45,7 +45,7 @@ func FetchLatestVersion(repositoryURL string) (version string, err error) {
 	}
 
 	// Pick the highest version from the advertised tags.
-	var latest [3]uint64
+	var latest parsedVersion
 	reader := bufio.NewReader(io.LimitReader(resp.Body, maxRefsSize))
 	for {
 		var line string
@@ -102,7 +102,7 @@ func readPktLine(r *bufio.Reader) (line string, ok bool, err error) {
 
 // parseTagRef extracts the tag name and its version from a line of the ref advertisement.
 // It returns valid=false if the line is not a tag in the form of vMAJOR.MINOR.PATCH.
-func parseTagRef(line string) (name string, version [3]uint64, valid bool) {
+func parseTagRef(line string) (name string, version parsedVersion, valid bool) {
 	// A line looks like "<object id> <ref name>", optionally followed by NUL and capabilities.
 	line, _, _ = strings.Cut(line, "\x00")
 	_, ref, found := strings.Cut(strings.TrimRight(line, "\n"), " ")
@@ -115,5 +115,7 @@ func parseTagRef(line string) (name string, version [3]uint64, valid bool) {
 		return
 	}
 	version, valid = parseVersion(name)
+	// Only releases are offered, so skip pre-releases and tags with build metadata.
+	valid = valid && len(version.prerelease) == 0 && !version.build
 	return
 }

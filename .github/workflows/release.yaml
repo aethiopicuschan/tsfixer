@@ -54,27 +54,44 @@ jobs:
           CGO_ENABLED: 0
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
 
           BASE="tsfixer_${GOOS}_${GOARCH}"
-          mkdir -p dist work
+          # Build outside the repository. Untracked files in the working tree would make
+          # Go embed the version as "<tag>+dirty" instead of "<tag>".
+          WORK="${RUNNER_TEMP}/work"
+          DIST="${RUNNER_TEMP}/dist"
+          mkdir -p "$DIST" "$WORK"
 
-          cp LICENSE work/
+          cp LICENSE "$WORK/"
+
+          BIN="tsfixer"
+          if [[ "$GOOS" == "windows" ]]; then
+            BIN="tsfixer.exe"
+          fi
+          go build -trimpath -ldflags="-s -w" -o "$WORK/$BIN" .
+
+          # The update check compares the embedded version with the tags,
+          # so it must be exactly the tag that is being released.
+          EMBEDDED="$(go version -m "$WORK/$BIN" | awk '$1 == "mod" { print $3 }')"
+          if [[ "$EMBEDDED" != "$TAG" ]]; then
+            echo "::error::embedded version is '${EMBEDDED}', expected '${TAG}'"
+            exit 1
+          fi
 
           if [[ "$GOOS" == "windows" ]]; then
             # zip can be extracted on Windows without extra tools.
             NAME="${BASE}.zip"
-            go build -trimpath -ldflags="-s -w" -o work/tsfixer.exe .
-            (cd work && zip -9 "../dist/${NAME}" tsfixer.exe LICENSE)
-            unzip -l "dist/${NAME}"
+            (cd "$WORK" && zip -9 "$DIST/${NAME}" "$BIN" LICENSE)
+            unzip -l "$DIST/${NAME}"
           else
             # tar keeps the executable bit, so no chmod is needed after extraction.
             NAME="${BASE}.tar.gz"
-            go build -trimpath -ldflags="-s -w" -o work/tsfixer .
-            chmod 0755 work/tsfixer
-            tar -C work --owner=0 --group=0 --numeric-owner -czf "dist/${NAME}" tsfixer LICENSE
-            tar -tvzf "dist/${NAME}"
+            chmod 0755 "$WORK/$BIN"
+            tar -C "$WORK" --owner=0 --group=0 --numeric-owner -czf "$DIST/${NAME}" "$BIN" LICENSE
+            tar -tvzf "$DIST/${NAME}"
           fi
 
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
@@ -82,7 +99,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.build.outputs.name }}
-          path: dist/${{ steps.build.outputs.name }}
+          path: ${{ runner.temp }}/dist/${{ steps.build.outputs.name }}
           if-no-files-found: error
           retention-days: 1
 
