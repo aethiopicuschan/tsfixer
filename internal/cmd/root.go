@@ -27,7 +27,7 @@ const (
 )
 
 var rootCmd = &cobra.Command{
-	Use:           "tsfixer <input ts path> <output ts path> --audio <fixer name> --video <fixer name>",
+	Use:           "tsfixer --input <input ts path> --output <output ts path> --audio <audio fixer name> --video <video fixer name>",
 	Short:         "Error Concealment Tool for Transport Stream.",
 	Args:          cobra.MinimumNArgs(0),
 	RunE:          run,
