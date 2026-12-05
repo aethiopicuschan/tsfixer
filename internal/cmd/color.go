@@ -26,13 +26,17 @@ func supportsColor(w io.Writer) bool {
 	if colorDisabled || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
 		return false
 	}
-	f, ok := w.(*os.File)
+	f, ok := terminal(w)
+	return ok && enableVirtualTerminal(f)
+}
+
+// terminal returns w as a file if it is a terminal rather than a file or a pipe.
+func terminal(w io.Writer) (f *os.File, ok bool) {
+	f, ok = w.(*os.File)
 	if !ok {
-		return false
+		return
 	}
 	info, err := f.Stat()
-	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	return enableVirtualTerminal(f)
+	ok = err == nil && info.Mode()&os.ModeCharDevice != 0
+	return
 }

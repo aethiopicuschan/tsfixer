@@ -1,9 +1,13 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/aethiopicuschan/tsfixer/internal/update"
 	"github.com/aethiopicuschan/tsfixer/pkg/fixer"
@@ -62,7 +66,7 @@ func run(cmd *cobra.Command, args []string) (err error) {
 	if err != nil {
 		return
 	}
-	if inputPath == outputPath {
+	if inputPath == outputPath || fs.IsSameFile(inputPath, outputPath) {
 		err = tsferrors.ErrSameIO
 		return
 	}
@@ -70,16 +74,10 @@ func run(cmd *cobra.Command, args []string) (err error) {
 	if err != nil {
 		return
 	}
-	if fs.IsExist(outputPath) {
-		// If the overwrite flag is set, remove the existing output file. Otherwise, return an error indicating that the output file already exists.
-		if overwrite {
-			err = fs.Remove(outputPath)
-		} else {
-			err = tsferrors.ErrOutputFileAlreadyExists
-		}
-		if err != nil {
-			return
-		}
+	// An existing output file is replaced only after the fix succeeded, so it is not removed here.
+	if fs.IsExist(outputPath) && !overwrite {
+		err = tsferrors.ErrOutputFileAlreadyExists
+		return
 	}
 
 	// Fix
@@ -125,6 +123,22 @@ func run(cmd *cobra.Command, args []string) (err error) {
 	printInfo(cmd.OutOrStdout(), fmt.Sprintf("Selected video fixer: %s", videoFixer.Name()))
 	printInfo(cmd.OutOrStdout(), fmt.Sprintf("Selected audio fixer: %s", audioFixer.Name()))
 
+	// Fix the input file and write the result to the output file.
+	start := time.Now()
+	bar := newProgress(cmd.OutOrStdout())
+	written, err := fixFile(cmd.Context(), fixParams{
+		InputPath:  inputPath,
+		OutputPath: outputPath,
+		Fixers:     []types.Fixer{videoFixer, audioFixer},
+		OnProgress: bar.update,
+		FreeSpace:  fs.FreeSpace,
+	})
+	bar.finish()
+	if err != nil {
+		return
+	}
+	printInfo(cmd.OutOrStdout(), fmt.Sprintf("Wrote %s to %s in %s", formatBytes(written), outputPath, time.Since(start).Round(time.Millisecond)))
+
 	return
 }
 
@@ -151,8 +165,17 @@ func Execute() (err error) {
 	}
 	err = nil
 
+	// Stop gracefully on Ctrl+C or a termination request, so that temporary files are removed.
+	// Once the first signal arrived, the default behavior is restored, so that a second one exits at once.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+
 	// Execute the root command and report any errors that occur during execution.
-	if err = rootCmd.Execute(); err != nil {
+	if err = rootCmd.ExecuteContext(ctx); err != nil {
 		printError(rootCmd.ErrOrStderr(), err.Error())
 	}
 	return

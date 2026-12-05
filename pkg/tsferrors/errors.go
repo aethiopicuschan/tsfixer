@@ -39,4 +39,8 @@ var (
 	ErrInvalidEmit = errors.New("invalid emit")
 	// ErrUnsupportedFixer is returned when the specified fixer is not supported.
 	ErrUnsupportedFixer = errors.New("unsupported fixer")
+	// ErrInterrupted is returned when the processing is interrupted, for example by Ctrl+C.
+	ErrInterrupted = errors.New("interrupted")
+	// ErrInsufficientSpace is returned when there is not enough free space for the output file.
+	ErrInsufficientSpace = errors.New("insufficient free space")
 )
