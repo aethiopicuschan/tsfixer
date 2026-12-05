@@ -73,7 +73,7 @@ tsfixer input.ts output.ts --video freeze --audio silence
 
 ### 将来的に実装を予定している手法
 
-以下のような手法にも対応したいと考えています。いずれもGitHubの[Issues](httpsL//github.com/aethiopicuschan/tsfixer/issues)にタスクとして定義しています。
+以下のような手法にも対応したいと考えています。いずれもGitHubの[Issues](httpsL//github.com/aethiopicuschan/tsfixer/issues)にタスクとして定義しています。その他にも機能追加を予定している場合は、同じくIssueを予め作成してから作業を行います。
 
 - [動きベクトルを流用した映像の補完](https://github.com/aethiopicuschan/tsfixer/issues/1)
 - [音量値の書き換えによる音声のフェード](https://github.com/aethiopicuschan/tsfixer/issues/2)
