@@ -62,7 +62,7 @@ func FetchLatestVersion(repositoryURL string) (version string, err error) {
 		if !valid {
 			continue
 		}
-		if version == "" || compareVersion(v, latest) > 0 {
+		if version == "" || compareParsedVersion(v, latest) > 0 {
 			version, latest = name, v
 		}
 	}
@@ -114,39 +114,6 @@ func parseTagRef(line string) (name string, version [3]uint64, valid bool) {
 	if !found || strings.HasSuffix(name, "^{}") {
 		return
 	}
-	numbers, found := strings.CutPrefix(name, "v")
-	if !found {
-		return
-	}
-	parts := strings.Split(numbers, ".")
-	if len(parts) != len(version) {
-		return
-	}
-	for i, part := range parts {
-		// Reject signs, spaces and leading zeros, which are not allowed in a version.
-		if part == "" || (len(part) > 1 && part[0] == '0') || strings.Trim(part, "0123456789") != "" {
-			return
-		}
-		n, err := strconv.ParseUint(part, 10, 64)
-		if err != nil {
-			return
-		}
-		version[i] = n
-	}
-	valid = true
-	return
-}
-
-// compareVersion compares two versions and returns a positive value if a is newer than b,
-// a negative value if a is older than b, and zero if they are the same.
-func compareVersion(a, b [3]uint64) (result int) {
-	for i := range a {
-		if a[i] > b[i] {
-			return 1
-		}
-		if a[i] < b[i] {
-			return -1
-		}
-	}
+	version, valid = parseVersion(name)
 	return
 }

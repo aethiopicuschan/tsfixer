@@ -15,4 +15,20 @@ var (
 	ErrFailedToFetch = errors.New("failed to fetch")
 	// ErrTagNotFound is returned when no version tag is found in the repository.
 	ErrTagNotFound = errors.New("tag not found")
+	// ErrInvalidVersion is returned when a version is not in the form of vMAJOR.MINOR.PATCH.
+	ErrInvalidVersion = errors.New("invalid version")
+	// ErrVersionIsDevel is returned when the version is (devel).
+	ErrVersionIsDevel = errors.New("version is (devel)")
+	// ErrSyncNotFound is returned when no MPEG-2 TS packet synchronization can be established.
+	ErrSyncNotFound = errors.New("sync byte not found")
+	// ErrUnsupportedPacketSize is returned when the input uses 192 or 204 byte packets.
+	ErrUnsupportedPacketSize = errors.New("unsupported packet size")
+	// ErrInvalidSection is returned when a PSI section is malformed or fails its CRC.
+	ErrInvalidSection = errors.New("invalid PSI section")
+	// ErrInvalidPES is returned when a PES header is malformed.
+	ErrInvalidPES = errors.New("invalid PES header")
+	// ErrPESTooLarge is returned when a bounded PES packet does not fit PES_packet_length.
+	ErrPESTooLarge = errors.New("PES packet too large")
+	// ErrInvalidEmit is returned when a handler emits units out of order or emits a foreign unit.
+	ErrInvalidEmit = errors.New("invalid emit")
 )

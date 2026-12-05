@@ -1,0 +1,33 @@
+package cmd
+
+import (
+	"io"
+	"os"
+)
+
+const (
+	// ansiBoldCyan is the escape sequence that starts bold cyan text.
+	ansiBoldCyan = "\x1b[1;36m"
+	// ansiBoldYellow is the escape sequence that starts bold yellow text.
+	ansiBoldYellow = "\x1b[1;33m"
+	// ansiReset is the escape sequence that resets the text attributes.
+	ansiReset = "\x1b[0m"
+)
+
+// supportsColor reports whether escape sequences for colors can be written to w.
+// Colors are disabled when w is not a terminal, such as a file or a pipe,
+// and when the NO_COLOR environment variable is set.
+func supportsColor(w io.Writer) bool {
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return false
+	}
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	return enableVirtualTerminal(f)
+}

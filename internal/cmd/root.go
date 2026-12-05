@@ -1,6 +1,11 @@
 package cmd
 
 import (
+	"errors"
+	"fmt"
+
+	"github.com/aethiopicuschan/tsfixer/internal/update"
+	"github.com/aethiopicuschan/tsfixer/pkg/tsferrors"
 	"github.com/spf13/cobra"
 )
 
@@ -31,8 +36,24 @@ func run(cmd *cobra.Command, args []string) (err error) {
 	return
 }
 
-func Execute() error {
+func Execute() (err error) {
+	// Set the version of the root command to the current version of the application.
 	rootCmd.Version = GetVersion()
+
+	// Check for updates and notify the user if a new version is available.
+	isUpdateExist, latestVersion, err := update.Check(rootCmd.Version)
+	if err != nil {
+		if !errors.Is(err, tsferrors.ErrVersionIsDevel) {
+			printWarn(rootCmd.OutOrStdout(), "Failed to check for updates")
+		}
+	} else {
+		if isUpdateExist {
+			printInfo(rootCmd.OutOrStdout(), fmt.Sprintf("A new version of tsfixer is available: %s (current: %s)", latestVersion, rootCmd.Version))
+		}
+	}
+	err = nil
+
+	// Execute the root command and return any errors that occur during execution.
 	return rootCmd.Execute()
 }
 
