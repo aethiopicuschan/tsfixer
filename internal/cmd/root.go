@@ -62,6 +62,10 @@ func run(cmd *cobra.Command, args []string) (err error) {
 	if err != nil {
 		return
 	}
+	if inputPath == outputPath {
+		err = tsferrors.ErrSameIO
+		return
+	}
 	overwrite, err := cmd.Flags().GetBool(flagOverwrite)
 	if err != nil {
 		return

@@ -7,6 +7,8 @@ var (
 	ErrInputFileNotFound = errors.New("input file not found")
 	// ErrOutputFileAlreadyExists is returned when the output file already exists and overwrite is not allowed.
 	ErrOutputFileAlreadyExists = errors.New("output file already exists")
+	// ErrSameIO is returned when the input and output paths are the same.
+	ErrSameIO = errors.New("input and output paths are the same")
 	// ErrFailedToReadBuildInfo is returned when the build info cannot be read.
 	ErrFailedToReadBuildInfo = errors.New("failed to read build info")
 	// ErrFailedToWrite is returned when writing fails.
