@@ -1,10 +1,10 @@
 package cmd
 
 import (
-	"errors"
-
 	"github.com/spf13/cobra"
 )
+
+const flagList = "list"
 
 var rootCmd = &cobra.Command{
 	Use:           "tsfixer <path>",
@@ -17,10 +17,25 @@ var rootCmd = &cobra.Command{
 }
 
 func run(cmd *cobra.Command, args []string) (err error) {
-	return errors.New("not implemented yet")
+	list, err := cmd.Flags().GetBool(flagList)
+	if err != nil {
+		return
+	}
+	if list {
+		return printFixers(cmd.OutOrStdout())
+	}
+	// Show help when no input path is given.
+	if len(args) == 0 {
+		return cmd.Help()
+	}
+	return
 }
 
 func Execute() error {
 	rootCmd.Version = GetVersion()
 	return rootCmd.Execute()
+}
+
+func init() {
+	rootCmd.Flags().BoolP(flagList, "l", false, "List supported fixers and exit")
 }

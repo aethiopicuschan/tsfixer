@@ -1,0 +1,31 @@
+package audio
+
+import (
+	"io"
+
+	"github.com/aethiopicuschan/tsfixer/pkg/fixer/types"
+)
+
+// None is a fixer that does not modify the input audio.
+type None struct{}
+
+// New creates a new instance of None fixer.
+func NewNone() *None {
+	return &None{}
+}
+
+// Type returns the type of the fixer.
+func (n *None) Type() types.Type {
+	return types.TypeAudio
+}
+
+// Name returns the name of the fixer.
+func (n *None) Name() string {
+	return "none"
+}
+
+// Fix returns the input audio without any modifications.
+func (n *None) Fix(input io.Reader) (output io.Reader, err error) {
+	output = input
+	return
+}
