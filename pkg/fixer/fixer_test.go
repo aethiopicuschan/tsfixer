@@ -19,7 +19,12 @@ func TestGetFixer(t *testing.T) {
 		wantOK    bool
 	}{
 		{name: "video none", fixerType: types.TypeVideo, fixerName: "none", wantOK: true},
+		{name: "video freeze", fixerType: types.TypeVideo, fixerName: "freeze", wantOK: true},
+		{name: "video slice", fixerType: types.TypeVideo, fixerName: "slice", wantOK: true},
+		{name: "video trim", fixerType: types.TypeVideo, fixerName: "trim", wantOK: true},
 		{name: "audio none", fixerType: types.TypeAudio, fixerName: "none", wantOK: true},
+		{name: "audio silence", fixerType: types.TypeAudio, fixerName: "silence", wantOK: true},
+		{name: "audio repeat", fixerType: types.TypeAudio, fixerName: "repeat", wantOK: true},
 		{name: "unknown video fixer", fixerType: types.TypeVideo, fixerName: "unknown"},
 		{name: "unknown audio fixer", fixerType: types.TypeAudio, fixerName: "unknown"},
 		{name: "empty name", fixerType: types.TypeVideo, fixerName: ""},
