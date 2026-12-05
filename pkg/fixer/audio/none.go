@@ -9,6 +9,9 @@ import (
 // None is a fixer that does not modify the input audio.
 type None struct{}
 
+// Ensure None implements the Fixer interface
+var _ types.Fixer = (*None)(nil)
+
 // New creates a new instance of None fixer.
 func NewNone() *None {
 	return &None{}
