@@ -27,6 +27,7 @@ func (p *Progress) Finish() { p.finish() }
 // Export unexported identifiers for the tests in the cmd_test package.
 var (
 	FormatBytes = formatBytes
+	PrintFixers = printFixers
 	PrintInfo   = printInfo
 	FixFile     = fixFile
 	PrintWarn   = printWarn

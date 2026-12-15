@@ -29,6 +29,11 @@ func (t *Trim) Name() string {
 	return "trim"
 }
 
+// Description returns the description of the fixer.
+func (t *Trim) Description() string {
+	return "Remove only the damaged data and leave the concealment to the decoder. Lost pictures are not filled in."
+}
+
 // Fix returns the input with the broken parts of every MPEG-2 video stream
 // removed: the slice that runs into a loss, the bytes behind a loss up to
 // the next start code, and the slices of pictures whose headers are lost.

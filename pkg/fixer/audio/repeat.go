@@ -29,6 +29,11 @@ func (r *Repeat) Name() string {
 	return "repeat"
 }
 
+// Description returns the description of the fixer.
+func (r *Repeat) Description() string {
+	return "Repeat the previous frame for a single lost frame, and conceal longer losses like silence."
+}
+
 // Fix returns the input with the damage of its ADTS audio streams concealed.
 // Where exactly one frame is missing between two intact frames, the frame in
 // front of it is repeated; every other damaged or lost frame is replaced by

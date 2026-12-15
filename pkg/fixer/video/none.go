@@ -27,6 +27,11 @@ func (n *None) Name() string {
 	return "none"
 }
 
+// Description returns the description of the fixer.
+func (n *None) Description() string {
+	return "Do not conceal the video."
+}
+
 // Fix returns the input video without any modifications.
 func (n *None) Fix(input io.Reader) (output io.Reader, err error) {
 	output = input

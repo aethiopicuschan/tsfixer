@@ -29,6 +29,8 @@ func (f *failingFixer) Type() types.Type { return types.TypeVideo }
 
 func (f *failingFixer) Name() string { return "failing" }
 
+func (f *failingFixer) Description() string { return "failing for tests" }
+
 func (f *failingFixer) Fix(input io.Reader) (output io.Reader, err error) {
 	if f.onFix {
 		err = errFix

@@ -29,6 +29,11 @@ func (s *Silence) Name() string {
 	return "silence"
 }
 
+// Description returns the description of the fixer.
+func (s *Silence) Description() string {
+	return "Replace damaged and lost frames with silent frames, so that noise becomes a short silence."
+}
+
 // Fix returns the input with every damaged or lost frame of its ADTS audio
 // streams replaced by a silent frame. The number of frames is restored from
 // the time stamps, so the duration of the audio does not change. A stream

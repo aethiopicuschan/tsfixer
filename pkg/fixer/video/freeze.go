@@ -29,6 +29,11 @@ func (f *Freeze) Name() string {
 	return "freeze"
 }
 
+// Description returns the description of the fixer.
+func (f *Freeze) Description() string {
+	return "Replace damaged pictures and the pictures that depend on them with copies of the last good picture, so that block noise becomes a short freeze."
+}
+
 // Fix returns the input with the damage of its MPEG-2 video streams turned
 // into short freezes. No picture is decoded or encoded again: a picture that
 // cannot be shown correctly is replaced by a small synthesized picture that

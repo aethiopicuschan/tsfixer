@@ -42,6 +42,12 @@ func (m marker) Name() (name string) {
 	return
 }
 
+// Description implements types.Fixer.
+func (m marker) Description() (description string) {
+	description = "marker for tests"
+	return
+}
+
 // Fix implements types.Fixer.
 func (m marker) Fix(input io.Reader) (output io.Reader, err error) {
 	output = ts.NewTransformer(input, ts.Config{Select: m.Select})
@@ -76,6 +82,12 @@ func (p plain) Type() (t types.Type) {
 // Name implements types.Fixer.
 func (p plain) Name() (name string) {
 	name = "plain"
+	return
+}
+
+// Description implements types.Fixer.
+func (p plain) Description() (description string) {
+	description = "plain for tests"
 	return
 }
 

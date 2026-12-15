@@ -29,6 +29,11 @@ func (s *Slice) Name() string {
 	return "slice"
 }
 
+// Description returns the description of the fixer.
+func (s *Slice) Description() string {
+	return "Replace only the damaged rows of a picture with copies from a reference picture, and conceal what cannot be repaired this way like freeze."
+}
+
 // Fix returns the input with every damaged P or B picture of its MPEG-2
 // video streams made complete again: each macroblock row whose slices are
 // missing or broken is replaced by a synthesized slice that copies the row

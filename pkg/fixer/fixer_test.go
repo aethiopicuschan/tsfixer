@@ -1,6 +1,7 @@
 package fixer_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,6 +47,22 @@ func TestGetFixer(t *testing.T) {
 				assert.Equal(t, tc.fixerType, got.Type())
 				assert.Equal(t, tc.fixerName, got.Name())
 			}
+		})
+	}
+}
+
+func TestGetFixers_Description(t *testing.T) {
+	t.Parallel()
+
+	for _, f := range fixer.GetFixers() {
+		t.Run(string(f.Type())+"/"+f.Name(), func(t *testing.T) {
+			t.Parallel()
+
+			// The description is shown on one line behind the name.
+			description := f.Description()
+			assert.NotEmpty(t, description)
+			assert.NotContains(t, description, "\n")
+			assert.Equal(t, strings.TrimSpace(description), description)
 		})
 	}
 }

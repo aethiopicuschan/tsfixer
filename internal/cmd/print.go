@@ -10,15 +10,20 @@ import (
 	"github.com/aethiopicuschan/tsfixer/pkg/tsferrors"
 )
 
-// printFixers writes the names of the supported fixers to w, grouped by type.
+// printFixers writes the names and the descriptions of the supported fixers to w, grouped by type.
 func printFixers(w io.Writer) (err error) {
 	fixers := fixer.GetFixers()
-	if _, err = fmt.Fprintf(w, "List of supported fixers:\n\n"); err != nil {
+	// Align the descriptions behind the longest name.
+	width := 0
+	for _, f := range fixers {
+		width = max(width, len(f.Name()))
+	}
+	if _, err = fmt.Fprintf(w, "List of supported fixers:\n"); err != nil {
 		err = errors.Join(err, tsferrors.ErrFailedToWrite)
 		return
 	}
 	for _, t := range []types.Type{types.TypeVideo, types.TypeAudio} {
-		if _, err = fmt.Fprintf(w, "%s:\n", t); err != nil {
+		if _, err = fmt.Fprintf(w, "\n%s:\n", t); err != nil {
 			err = errors.Join(err, tsferrors.ErrFailedToWrite)
 			return
 		}
@@ -26,7 +31,7 @@ func printFixers(w io.Writer) (err error) {
 			if f.Type() != t {
 				continue
 			}
-			if _, err = fmt.Fprintf(w, "  %s\n", f.Name()); err != nil {
+			if _, err = fmt.Fprintf(w, "  %-*s  %s\n", width, f.Name(), f.Description()); err != nil {
 				err = errors.Join(err, tsferrors.ErrFailedToWrite)
 				return
 			}

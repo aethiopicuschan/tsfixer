@@ -238,6 +238,12 @@ func (rewriter) Name() (name string) {
 	return
 }
 
+// Description implements types.Fixer.
+func (rewriter) Description() (description string) {
+	description = "rewriter for tests"
+	return
+}
+
 // Fix implements types.Fixer.
 func (r rewriter) Fix(input io.Reader) (output io.Reader, err error) {
 	output = ts.NewTransformer(input, ts.Config{Select: r.Select})
