@@ -420,10 +420,10 @@ func TestAppendRepeatPicture_Field(t *testing.T) {
 					Row: i + 1, MBWidth: picture.MBWidth, CodingType: picture.CodingType, Backward: picture.Backward, Field: picture.Field,
 				}), es[e.Start:e.End])
 				assert.Equal(t, 4+(6+tc.wantBits*picture.MBWidth+7)/8, e.End-e.Start)
-				first, last, ok := video.CheckSlice(picture.CodingType, extension, picture.MBWidth, es[e.Start+4:e.End])
-				assert.True(t, ok)
-				assert.Zero(t, first)
-				assert.Equal(t, picture.MBWidth-1, last)
+				slice, err := video.CheckSlice(picture.CodingType, extension, picture.MBWidth, es[e.Start+4:e.End])
+				assert.NoError(t, err)
+				assert.Zero(t, slice.FirstColumn)
+				assert.Equal(t, picture.MBWidth-1, slice.LastColumn)
 			}
 
 			// A template that rules out field prediction gets the frame copy.

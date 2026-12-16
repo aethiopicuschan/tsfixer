@@ -195,6 +195,9 @@ type frameSpec struct {
 	// chroma422 announces the 4:2:2 format in the sequence header of an I
 	// picture. The slices stay what they are.
 	chroma422 bool
+	// slice, if not nil, returns the slice of a row, start code included,
+	// instead of the usual one.
+	slice func(row int, quantiser uint8) (es []byte)
 }
 
 // payloadSize is the number of payload bytes of a transport packet without
@@ -259,7 +262,9 @@ func codedPicture(spec frameSpec, seed int, packetsPerSlice int, pesHeaderSize i
 		// half a row each.
 		firstHalf := i+1 < len(rowList) && rowList[i+1] == row
 		secondHalf := i > 0 && rowList[i-1] == row
-		if row == spec.short {
+		if spec.slice != nil {
+			es = append(es, spec.slice(row, quantiser)...)
+		} else if row == spec.short {
 			es = append(es, partialSlice(row, 0, testMBWidth/2-1, quantiser)...)
 		} else if spec.fat && spec.codingType == video.PictureTypeI {
 			es = append(es, fatIntraSlice(row, testMBWidth, quantiser, seed)...)

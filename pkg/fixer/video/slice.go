@@ -67,7 +67,7 @@ func (s *Slice) Select(program ts.Program, stream ts.Stream) (handler ts.Handler
 
 // strategy creates the strategy for one video stream.
 func (s *Slice) strategy() (st strategy) {
-	st = newFreezeStrategy(true)
+	st = newFreezeStrategy(rowsCopied)
 	return
 }
 
@@ -82,8 +82,9 @@ func repairable(pic *picture) (ok bool) {
 
 // appendRepaired appends one picture of a unit to dst, made complete: its
 // intact parts are copied and every row without intact slices gets a copy
-// slice. The picture must be complete already or repairable.
-func appendRepaired(dst []byte, a *assessment, pic *picture) (payload []byte) {
+// slice, or one that follows motion unless that is nil. The picture must be
+// complete already or repairable.
+func appendRepaired(dst []byte, a *assessment, pic *picture, motion *motionField) (payload []byte) {
 	payload = dst
 	source := a.unit.Payload
 	// The headers, then the rows in order, then whatever follows the
@@ -95,6 +96,19 @@ func appendRepaired(dst []byte, a *assessment, pic *picture) (payload []byte) {
 	}
 	for row := 1; row <= len(pic.rows); row++ {
 		if !pic.rows[row-1] {
+			if motion != nil {
+				if predictions, moved := motion.predict(row); moved {
+					payload = appendPredictedSlice(payload, predictedSlice{
+						row:                row,
+						codingType:         pic.header.codingType,
+						fCode:              pic.extension.fCode,
+						framePredFrameDCT:  pic.extension.framePredFrameDCT,
+						quantiserScaleCode: pic.quantiserScaleCode,
+						predictions:        predictions,
+					})
+					continue
+				}
+			}
 			payload = appendCopySlice(payload, copySlice{
 				row:                row,
 				mbWidth:            pic.sequence.mbWidth,

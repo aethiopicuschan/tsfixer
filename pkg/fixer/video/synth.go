@@ -147,13 +147,7 @@ const (
 // reference picture. That takes 12 bits for a macroblock.
 func appendCopySlice(dst []byte, s copySlice) (out []byte) {
 	w := newBitWriter(dst)
-	w.startCode(byte(s.row))
-	quantiser := s.quantiserScaleCode & 0x1F
-	if quantiser == 0 {
-		quantiser = defaultQuantiserScaleCode
-	}
-	w.write(uint32(quantiser), 5)
-	w.write(0, 1) // extra_bit_slice (no intra_slice_flag)
+	w.sliceHeader(s.row, s.quantiserScaleCode)
 	s.macroblock(w, 1)
 	switch {
 	case s.field != fieldCopyNone && !s.framePredFrameDCT:
@@ -165,6 +159,18 @@ func appendCopySlice(dst []byte, s copySlice) (out []byte) {
 	}
 	out = w.bytes()
 	return
+}
+
+// sliceHeader writes the start code and the header of a slice in the given
+// 1-based row. A quantiserScaleCode of 0 selects a default.
+func (w *bitWriter) sliceHeader(row int, quantiserScaleCode uint8) {
+	w.startCode(byte(row))
+	quantiser := quantiserScaleCode & 0x1F
+	if quantiser == 0 {
+		quantiser = defaultQuantiserScaleCode
+	}
+	w.write(uint32(quantiser), 5)
+	w.write(0, 1) // extra_bit_slice (no intra_slice_flag)
 }
 
 // macroblock writes one coded macroblock that lies increment macroblocks

@@ -252,7 +252,7 @@ type sequence struct {
 	mbHeight int
 	// progressive is progressive_sequence.
 	progressive bool
-	// chromaFormat is chroma_format (chromaFormat420 for 4:2:0).
+	// chromaFormat is chroma_format (1 is 4:2:0).
 	chromaFormat uint8
 	// framePeriod is the duration of a frame in 90 kHz ticks (3003 at
 	// 29.97 Hz), or 0 if frame_rate_code is not usable.

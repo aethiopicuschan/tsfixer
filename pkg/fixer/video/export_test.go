@@ -3,6 +3,8 @@ package video
 import (
 	"io"
 
+	"github.com/aethiopicuschan/m2vsyntax"
+
 	"github.com/aethiopicuschan/tsfixer/pkg/ts"
 )
 
@@ -220,19 +222,54 @@ func AppendCopySlice(dst []byte, s CopySlice) (out []byte) {
 	return
 }
 
-// CheckSlice exposes sliceSyntax.check for a slice of a picture with the
-// given coding type and picture_coding_extension in rows of mbWidth
-// macroblocks. data holds the bytes behind the slice start code.
-func CheckSlice(codingType uint8, e PictureCodingExtension, mbWidth int, data []byte) (first int, last int, ok bool) {
-	s := sliceSyntax{
-		codingType:               codingType,
-		fCode:                    e.FCode,
-		framePredFrameDCT:        e.FramePredFrameDCT,
-		concealmentMotionVectors: e.ConcealmentMotionVectors,
-		intraVLCFormat:           e.IntraVLCFormat,
-		mbWidth:                  mbWidth,
+// CheckSlice parses a slice of a picture with the given coding type and
+// picture_coding_extension in rows of mbWidth macroblocks. data holds the
+// bytes behind the slice start code.
+func CheckSlice(codingType uint8, e PictureCodingExtension, mbWidth int, data []byte) (slice m2vsyntax.Slice, err error) {
+	err = slice.Parse(data, m2vsyntax.Picture{
+		CodingType:               m2vsyntax.PictureCodingType(codingType),
+		Structure:                m2vsyntax.PictureStructure(e.PictureStructure),
+		FCode:                    e.FCode,
+		FramePredFrameDCT:        e.FramePredFrameDCT,
+		ConcealmentMotionVectors: e.ConcealmentMotionVectors,
+		IntraVLCFormat:           e.IntraVLCFormat,
+		ChromaFormat:             m2vsyntax.Chroma420,
+		MBWidth:                  mbWidth,
+	})
+	return
+}
+
+// Prediction mirrors prediction.
+type Prediction struct {
+	Directions [2]bool
+	Field      bool
+	Vectors    [2][2]m2vsyntax.MotionVector
+	Selects    [2][2]uint8
+}
+
+// PredictedSlice mirrors predictedSlice.
+type PredictedSlice struct {
+	Row                int
+	CodingType         uint8
+	FCode              [2][2]uint8
+	FramePredFrameDCT  bool
+	QuantiserScaleCode uint8
+	Predictions        []Prediction
+}
+
+// AppendPredictedSlice exposes appendPredictedSlice.
+func AppendPredictedSlice(dst []byte, s PredictedSlice) (out []byte) {
+	internal := predictedSlice{
+		row:                s.Row,
+		codingType:         s.CodingType,
+		fCode:              s.FCode,
+		framePredFrameDCT:  s.FramePredFrameDCT,
+		quantiserScaleCode: s.QuantiserScaleCode,
 	}
-	first, last, ok = s.check(data)
+	for _, p := range s.Predictions {
+		internal.predictions = append(internal.predictions, prediction{directions: p.Directions, field: p.Field, vectors: p.Vectors, selects: p.Selects})
+	}
+	out = appendPredictedSlice(dst, internal)
 	return
 }
 
