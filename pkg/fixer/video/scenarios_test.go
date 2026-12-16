@@ -52,6 +52,9 @@ type scenario struct {
 	// slice lists the pictures the slice fixer has to synthesize as a
 	// whole instead of repairing their rows.
 	slice map[int]string
+	// recoded lists, for every I picture the slice fixer turns into a P
+	// picture, the rows it replaces by copy slices.
+	recoded map[int][]int
 	// frozen says that the slice fixer has to synthesize the pictures of
 	// freeze, too.
 	frozen bool
@@ -119,7 +122,7 @@ var scenarios = []scenario{
 		freeze:      map[int]string{7: "f0"},
 	},
 	{
-		name: "rows of an I picture cannot be copied from anywhere",
+		name: "rows in the middle of an I picture",
 		damage: func(s *testStream) (data []byte) {
 			data = s.dropRows(6, 3, 5)
 			return
@@ -127,8 +130,8 @@ var scenarios = []scenario{
 		remaining: map[int][]int{6: append(rowRange(1, 2), rowRange(6, 16)...)},
 		// The I picture becomes a P picture of the group before, and so do
 		// the pictures up to the next I picture.
-		freeze: map[int]string{6: "s8", 7: "K6", 8: "K7", 9: "P11", 10: "K9", 11: "K10", 13: "F0", 14: "F1"},
-		frozen: true,
+		freeze:  map[int]string{6: "s8", 7: "K6", 8: "K7", 9: "P11", 10: "K9", 11: "K10", 13: "F0", 14: "F1"},
+		recoded: map[int][]int{6: rowRange(3, 5)},
 	},
 	{
 		name: "16 packets from the middle of one slice of an I picture, which leaves no gap",
@@ -146,7 +149,7 @@ var scenarios = []scenario{
 		// Only the syntax of the slice shows that it is broken.
 		remaining: map[int][]int{6: append(rowRange(1, 2), rowRange(4, 16)...)},
 		freeze:    map[int]string{6: "s8", 7: "K6", 8: "K7", 9: "P11", 10: "K9", 11: "K10", 13: "F0", 14: "F1"},
-		frozen:    true,
+		recoded:   map[int][]int{6: {3}},
 	},
 	{
 		name: "first row and last row",

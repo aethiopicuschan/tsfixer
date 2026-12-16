@@ -100,10 +100,12 @@ func (f *motionField) backward() (ok bool) {
 	return
 }
 
-// predict returns the predictions of the macroblocks of a missing row. moved
-// is false if all of them are unmoved copies.
+// predict returns the predictions of the macroblocks of a row. They come from
+// the nearest intact rows above and below it, or from the row itself if it is
+// intact, which is the case if they are for another picture. moved is false if
+// all of them are unmoved copies.
 func (f *motionField) predict(row int) (predictions []prediction, moved bool) {
-	above, below := row-1, row+1
+	above, below := row, row
 	for above >= 1 && !f.pic.rows[above-1] {
 		above--
 	}
@@ -115,8 +117,10 @@ func (f *motionField) predict(row int) (predictions []prediction, moved bool) {
 	predictions = make([]prediction, width)
 	var near []neighbour
 	for column := range predictions {
-		near = f.collect(near[:0], above, row-above, column)
-		near = f.collect(near, below, below-row, column)
+		near = f.collect(near[:0], above, max(row-above, 1), column)
+		if below > above {
+			near = f.collect(near, below, below-row, column)
+		}
 		p := still
 		if best := mostCommon(near); best != nil {
 			p = best.prediction

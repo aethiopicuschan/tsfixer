@@ -1,6 +1,7 @@
 package video
 
 import (
+	"bytes"
 	"io"
 
 	"github.com/aethiopicuschan/tsfixer/pkg/fixer/types"
@@ -171,6 +172,14 @@ type freezeStrategy struct {
 	template pictureCodingExtension
 	// sequence is the sequence of the latest intact I picture.
 	sequence sequence
+	// flow is the motion of the latest reference picture if that is an
+	// original P picture, else nil. It stands in for the motion of an I
+	// picture, which has none.
+	flow *motionField
+	// renumbered is what has to be added to the temporal_reference of the
+	// original pictures since the group_of_pictures_header of an I picture
+	// was removed (see appendRecoded), up to the next I picture.
+	renumbered int
 }
 
 // newFreezeStrategy creates the strategy for one video stream.
@@ -187,6 +196,7 @@ func (s *freezeStrategy) reset() {
 	s.evidence, s.suspect = false, false
 	s.clock = ts.NoTimestamp
 	s.anchors = 0
+	s.flow, s.renumbered = nil, 0
 }
 
 // conceal decides about one unit and remembers whether it gave evidence of
@@ -305,8 +315,14 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 	// nil if they are unmoved copies.
 	var motion *motionField
 	repair := false
-	if !usable && !replaced && pic != nil && repairable(pic) {
+	if !usable && !replaced && pic != nil && (repairable(pic) || (recodable(pic) && pic.sequence == s.sequence)) {
 		motion, repair = s.repair(a, pic, pts)
+	}
+	if codingType == pictureTypeI {
+		if repair && s.recoded(a, pic, motion, pts, dts, out) {
+			return
+		}
+		repair = false
 	}
 	switch {
 	case codingType == pictureTypeI && usable:
@@ -314,15 +330,18 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 		s.sequence = pic.sequence
 		s.leading = s.poisoned && !renewed && !closedGroup(a, pic)
 		s.poisoned = false
+		s.renumbered = 0
 		s.anchor(pts, dts, pic.extension.progressiveFrame)
 		s.intact(a, pic, pts, out)
 	case !bidirectional && usable && !replaced:
 		s.leading = false
 		s.anchor(pts, dts, pic.extension.progressiveFrame)
+		s.flow = newMotionField(a, pic, references{1, 1})
 		s.intact(a, pic, pts, out)
 	case !bidirectional && repair:
 		s.leading = false
 		s.anchor(pts, dts, pic.extension.progressiveFrame)
+		s.flow = newMotionField(a, pic, references{1, 1})
 		s.repaired(a, pic, motion, pts, out)
 	case !bidirectional:
 		// The sequence_header of a replaced I picture stays, its
@@ -388,33 +407,61 @@ func (s *freezeStrategy) anchor(pts ts.Timestamp, dts ts.Timestamp, still bool) 
 	s.anchors = min(s.anchors+1, 2)
 	s.anchorTime = dts
 	s.reorder = pts.Sub(dts)
+	s.flow = nil
 }
 
 // intact passes on a complete picture: the unit as it is, or the picture
 // alone if the unit holds more than it.
 func (s *freezeStrategy) intact(a *assessment, pic *picture, pts ts.Timestamp, out *outcome) {
-	s.baseReference, s.baseTime = pic.header.temporalReference, pts
+	s.number(pic, pts)
 	s.template = pic.extension
 	if !a.damaged {
-		out.keep = true
+		if s.renumbered == 0 {
+			out.keep = true
+			return
+		}
+		payload := bytes.Clone(a.unit.Payload)
+		renumber(payload, s.renumbered)
+		out.pes = []ts.PES{{RawHeader: a.unit.RawHeader, Payload: payload, RandomAccess: a.unit.RandomAccess}}
 		return
 	}
 	s.repaired(a, pic, nil, pts, out)
 }
 
-// repair decides whether the missing rows of a repairable picture are
-// replaced, and by what: copies that follow motion, or unmoved ones if it is
-// nil. ok is false if the picture has to be replaced as a whole.
+// number records the place of an original picture in the numbering of the
+// output.
+func (s *freezeStrategy) number(pic *picture, pts ts.Timestamp) {
+	s.baseReference, s.baseTime = (pic.header.temporalReference+s.renumbered)&temporalReferenceMask, pts
+}
+
+// reference returns the temporal_reference of a picture that is shown at pts
+// and continues the numbering of the output.
+func (s *freezeStrategy) reference(pts ts.Timestamp) (number int) {
+	number = (s.baseReference + int(roundDiv(pts.Sub(s.baseTime), s.sequence.framePeriod))) & temporalReferenceMask
+	return
+}
+
+// repair decides whether the missing rows of a repairable or recodable picture
+// are replaced, and by what: copies that follow motion, or unmoved ones if it
+// is nil. ok is false if the picture has to be replaced as a whole.
 func (s *freezeStrategy) repair(a *assessment, pic *picture, pts ts.Timestamp) (motion *motionField, ok bool) {
 	rows := s.rows
 	if rows == rowsKept {
 		return
 	}
-	if rows != rowsCopied {
+	switch {
+	case rows == rowsCopied:
+	case pic.header.codingType == pictureTypeI:
+		motion = s.flow
+	default:
 		motion = newMotionField(a, pic, s.referencesOf(pts))
 	}
 	if rows == rowsChosen {
-		rows = motion.choose()
+		if motion == nil {
+			// Nothing tells how much the scene moves.
+			return
+		}
+		rows = motion.choose(pic)
 		ok = rows != rowsKept
 	} else {
 		// A band of more than half of a picture is no band any more, and the
@@ -427,12 +474,37 @@ func (s *freezeStrategy) repair(a *assessment, pic *picture, pts ts.Timestamp) (
 	return
 }
 
+// recoded passes on a recodable I picture as a P picture with its missing rows
+// replaced like those of one. ok is false if that is not possible.
+func (s *freezeStrategy) recoded(a *assessment, pic *picture, motion *motionField, pts ts.Timestamp, dts ts.Timestamp, out *outcome) (ok bool) {
+	if motion != nil && (pic.extension.concealmentMotionVectors || pic.extension.framePredFrameDCT && !motion.pic.extension.framePredFrameDCT) {
+		// The picture has no room for vectors like these.
+		motion = nil
+	}
+	number := s.reference(pts)
+	payload, ok := appendRecoded(nil, a, pic, number, motion)
+	if !ok {
+		return
+	}
+	s.leading = false
+	s.renumbered = number - pic.header.temporalReference
+	s.number(pic, pts)
+	s.template = pic.extension
+	s.anchor(pts, dts, pic.extension.progressiveFrame)
+	out.pes = []ts.PES{{RawHeader: a.unit.RawHeader, Payload: payload}}
+	return
+}
+
 // repaired passes on the picture with its missing rows, if any, replaced by
 // copies that follow motion, or by unmoved ones if it is nil.
 func (s *freezeStrategy) repaired(a *assessment, pic *picture, motion *motionField, pts ts.Timestamp, out *outcome) {
-	s.baseReference, s.baseTime = pic.header.temporalReference, pts
+	s.number(pic, pts)
 	u := a.unit
-	out.pes = []ts.PES{{RawHeader: u.RawHeader, Payload: appendRepaired(nil, a, pic, motion), RandomAccess: u.RandomAccess}}
+	payload := appendRepaired(nil, a, pic, motion)
+	if s.renumbered != 0 {
+		renumber(payload, s.renumbered)
+	}
+	out.pes = []ts.PES{{RawHeader: u.RawHeader, Payload: payload, RandomAccess: u.RandomAccess}}
 }
 
 // synthesize appends a picture that repeats a reference picture to dst and
@@ -454,9 +526,8 @@ func (s *freezeStrategy) repaired(a *assessment, pic *picture, motion *motionFie
 // it for both of its own: the field shown last if the frame is shown before
 // the picture, the field shown first if it is shown after it.
 func (s *freezeStrategy) synthesize(dst []byte, reference bool, pts ts.Timestamp, dts ts.Timestamp) (payload []byte) {
-	period := s.sequence.framePeriod
 	p := repeatPicture{
-		temporalReference: (s.baseReference + int(roundDiv(pts.Sub(s.baseTime), period))) & temporalReferenceMask,
+		temporalReference: s.reference(pts),
 		codingType:        pictureTypeB,
 		extension:         s.template,
 		mbWidth:           s.sequence.mbWidth,

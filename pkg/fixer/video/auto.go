@@ -12,8 +12,8 @@ const (
 	// motion. It is also what an intra coded one counts, since the encoder
 	// found nothing like it in the reference pictures.
 	activityLimit = 64 * motionUnit
-	// activityRepair is the greatest motion, averaged over all rows of a P
-	// picture with the intact ones counted as 0, with which its missing rows
+	// activityRepair is the greatest motion, averaged over all rows of an I or
+	// P picture with the intact ones counted as 0, with which its missing rows
 	// are repaired.
 	activityRepair = 8 * motionUnit
 	// activityStill is the motion below which a wide gap of a B picture is
@@ -31,7 +31,9 @@ const (
 // bad in 83 % to 85 % of the cases, against 70 % for the limit of half of the
 // rows the Slice and the MV fixer have. The error alone must not decide: it
 // is smaller than that of a still picture even where the repaired rows are a
-// mess of blocks.
+// mess of blocks. For I pictures, whose motion is only known from the picture
+// before, it is right in 72 % to 79 % of the cases. A change of the scene right
+// in front of the I picture goes unnoticed.
 
 // Auto is a fixer that chooses for every damaged picture among the methods of
 // the Freeze, the Slice and the MV fixer.
@@ -70,14 +72,16 @@ func (f *Auto) Description() string {
 //     the video stands still up to the next I picture like with the Freeze
 //     fixer. In a still scene even a picture that lost most of its rows is
 //     repaired; in a fast one, a picture that lost a quarter may not be.
+//   - An I picture is treated the same way. As it has no motion vectors, those
+//     of the P picture in front of it decide.
 //   - The missing rows of a B picture are always replaced, as no other picture
 //     depends on them: like the Slice fixer does it if the gap is wide and the
 //     scene calm, where the motion at its edges says little about its middle,
 //     and like the MV fixer does it otherwise.
 //
-// Damage that leaves no such choice (a damaged I picture, a picture without
-// its headers or without a single intact row, a picture that was lost
-// entirely) is concealed like the Freeze fixer does it.
+// Damage that leaves no such choice (a picture without its headers or without a
+// single intact row, a picture that was lost entirely) is concealed like the
+// Freeze fixer does it.
 func (f *Auto) Fix(input io.Reader) (output io.Reader, err error) {
 	output = transform(input, f.strategy)
 	return
@@ -96,12 +100,13 @@ func (f *Auto) strategy() (s strategy) {
 	return
 }
 
-// choose decides how the missing rows of a repairable picture are replaced.
-func (f *motionField) choose() (repair rowRepair) {
-	missing, rows := int64(f.pic.missing), int64(len(f.pic.rows))
+// choose decides how the missing rows of pic are replaced. f is the motion of
+// the picture itself or, if it is an I picture, of the P picture before it.
+func (f *motionField) choose(pic *picture) (repair rowRepair) {
+	missing, rows := int64(pic.missing), int64(len(pic.rows))
 	activity, known := f.activity()
 	repair = rowsMoved
-	if f.pic.header.codingType == pictureTypeB {
+	if pic.header.codingType == pictureTypeB {
 		if known && activity < activityStill && missing*wideGap >= rows {
 			repair = rowsCopied
 		}

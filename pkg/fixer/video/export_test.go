@@ -416,3 +416,9 @@ func TransformBehind(input io.Reader, replace map[int]ts.PES, ahead map[int]ts.P
 	})
 	return
 }
+
+// AppendIntraSlice exposes appendIntraSlice.
+func AppendIntraSlice(dst []byte, row int, data []byte, slice *m2vsyntax.Slice) (out []byte) {
+	out = appendIntraSlice(dst, row, data, slice)
+	return
+}

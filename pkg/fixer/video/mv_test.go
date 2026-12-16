@@ -58,6 +58,11 @@ func TestMV_Still(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range slices.Concat(scenarios, freezeScenarios) {
+		if tc.recoded != nil {
+			// The P picture announces the range of its vectors here even if
+			// it has none.
+			continue
+		}
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
