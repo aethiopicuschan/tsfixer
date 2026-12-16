@@ -1,6 +1,7 @@
 # TSFixer
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen?style=flat-square)](/LICENSE)
+[![Release](https://img.shields.io/github/v/release/aethiopicuschan/tsfixer?style=flat-square)](https://github.com/aethiopicuschan/tsfixer/releases/latest)
 [![CI](https://github.com/aethiopicuschan/tsfixer/actions/workflows/ci.yaml/badge.svg)](https://github.com/aethiopicuschan/tsfixer/actions/workflows/ci.yaml)
 [![codecov](https://codecov.io/gh/aethiopicuschan/tsfixer/graph/badge.svg?token=rjESEuvMxS)](https://codecov.io/gh/aethiopicuschan/tsfixer)
 
