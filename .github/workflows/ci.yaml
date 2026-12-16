@@ -108,6 +108,10 @@ jobs:
         with:
           args: "."
 
+      # ---- purego
+      - name: purego
+        uses: aethiopicuschan/purego-lint@v1
+
       # ---- typos
       - uses: crate-ci/typos@v1.39.2
 
