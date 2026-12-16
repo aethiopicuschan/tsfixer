@@ -44,8 +44,8 @@ const (
 	// methodRepeat replaces a single lost frame by a copy of the frame in
 	// front of it and is the same as methodSilence otherwise.
 	methodRepeat
-	// methodFade is the same as methodSilence and lowers the volume of the
-	// intact frames around it (see fader).
+	// methodFade fills it with ever quieter copies of the frames next to it
+	// (see fade) and the rest with silent frames.
 	methodFade
 )
 
@@ -149,10 +149,8 @@ type breakPoint struct {
 // stream selects, the less likely that is, since a loss on a PID that no
 // handler takes care of can pass for a legal duplicate packet.
 type handler struct {
-	// repeat selects the copy of the previous frame for single lost frames.
-	repeat bool
-	// fader lowers the volume around holes, or is nil if it is not to change.
-	fader *fader
+	// method tells how holes in the timeline are filled.
+	method method
 
 	// buf holds the elementary stream from offset base on.
 	buf  []byte
@@ -228,10 +226,7 @@ type handler struct {
 
 // newHandler creates the handler of one elementary stream.
 func newHandler(m method) (h *handler) {
-	h = &handler{repeat: m == methodRepeat, aligned: true, perPES: 1}
-	if m == methodFade {
-		h.fader = newFader()
-	}
+	h = &handler{method: m, aligned: true, perPES: 1}
 	h.reset()
 	return
 }
@@ -295,32 +290,19 @@ func (h *handler) finish(e *ts.Emitter) (err error) {
 	h.eos = h.end()
 	h.breaks = append(h.breaks, breakPoint{offset: h.eos})
 	h.parse()
-	if err = h.emit(e, true); err == nil && h.fader != nil {
-		err = h.fader.emit(e, true)
-	}
+	err = h.emit(e, true)
 	h.reset()
 	return
 }
 
 // abandon keeps everything that is held back untouched.
 func (h *handler) abandon(e *ts.Emitter) (err error) {
-	err = h.passThrough(e, h.units)
-	h.reset()
-	return
-}
-
-// passThrough keeps units untouched without looking at what they hold.
-func (h *handler) passThrough(e *ts.Emitter, units []*pendingUnit) (err error) {
-	if h.fader != nil {
-		if err = h.fader.emit(e, true); err != nil {
-			return
-		}
-	}
-	for _, pu := range units {
+	for _, pu := range h.units {
 		if err = e.Keep(pu.unit); err != nil {
 			return
 		}
 	}
+	h.reset()
 	return
 }
 
@@ -853,7 +835,7 @@ func (h *handler) emit(e *ts.Emitter, all bool) (err error) {
 			}
 		}
 		h.observe(pu)
-		if err = h.keep(e, pu); err != nil {
+		if err = e.Keep(pu.unit); err != nil {
 			return
 		}
 		h.release(region + 1)
@@ -865,23 +847,6 @@ func (h *handler) emit(e *ts.Emitter, all bool) (err error) {
 		}
 		h.release(region)
 	}
-	return
-}
-
-// keep writes a unit that stays as it is.
-func (h *handler) keep(e *ts.Emitter, pu *pendingUnit) (err error) {
-	if h.fader == nil {
-		err = e.Keep(pu.unit)
-		return
-	}
-	offset := h.fader.end() - pu.start
-	h.fader.keep(pu.unit)
-	for i := range h.frames {
-		if f := &h.frames[i]; f.start >= pu.start && f.start < pu.end {
-			h.fader.frame(f.start + offset)
-		}
-	}
-	err = h.fader.emit(e, false)
 	return
 }
 
@@ -946,8 +911,6 @@ func (h *handler) release(n int) {
 type mark struct {
 	offset int
 	pts    ts.Timestamp
-	// silent tells that the frame was generated.
-	silent bool
 }
 
 // origin tells that the bytes of a region from offset on were copied from
@@ -963,8 +926,8 @@ type region struct {
 	data    []byte
 	marks   []mark
 	origins []origin
-	// holes lists the offsets at which a hole in the timeline was left open.
-	holes []int
+	// hole tells that a hole in the timeline was left open.
+	hole bool
 }
 
 // rewrite replaces a run of dirty units by the intact frames they hold and
@@ -978,11 +941,12 @@ func (h *handler) rewrite(e *ts.Emitter, units []*pendingUnit, closed bool) (err
 		packets, ok = h.packetize(&r, units)
 	}
 	if !ok {
-		err = h.passThrough(e, units)
+		for _, pu := range units {
+			if err = e.Keep(pu.unit); err != nil {
+				return
+			}
+		}
 		return
-	}
-	if h.fader != nil {
-		h.fader.mark(&r)
 	}
 	for i, pu := range units {
 		// Every unit takes the PES packets that fit into its own transport
@@ -994,20 +958,12 @@ func (h *handler) rewrite(e *ts.Emitter, units []*pendingUnit, closed bool) (err
 				n++
 			}
 		}
-		if h.fader != nil {
-			h.fader.replace(pu.unit, packets[:n])
-		} else if err = e.Replace(pu.unit, packets[:n]...); err != nil {
+		if err = e.Replace(pu.unit, packets[:n]...); err != nil {
 			return
 		}
 		packets = packets[n:]
 	}
-	switch {
-	case h.fader != nil:
-		if len(r.holes) > 0 {
-			h.fader.markLoss()
-		}
-		err = h.fader.emit(e, false)
-	case len(r.holes) > 0:
+	if r.hole {
 		e.MarkLoss()
 	}
 	return
@@ -1096,10 +1052,10 @@ func (h *handler) fill(r *region, previous frame, hasPrevious bool, next frame) 
 		return
 	}
 	if missing*slot > maxFillTicks {
-		r.holes = append(r.holes, len(r.data))
+		r.hole = true
 		return
 	}
-	if h.repeat && missing == 1 && len(previous.data) > 0 && !next.final {
+	if h.method == methodRepeat && missing == 1 && len(previous.data) > 0 && !next.final {
 		r.marks = append(r.marks, mark{offset: len(r.data), pts: previous.pts.Add(slot)})
 		r.data = append(r.data, previous.data...)
 		return
@@ -1113,8 +1069,16 @@ func (h *handler) fill(r *region, previous frame, hasPrevious bool, next frame) 
 	if !ok {
 		return
 	}
+	var f fade
+	if h.method == methodFade {
+		f = h.newFade(previous, next)
+	}
 	for i := int64(1); i <= missing; i++ {
-		r.marks = append(r.marks, mark{offset: len(r.data), pts: previous.pts.Add(frameTicks(i, next.rate)), silent: true})
+		r.marks = append(r.marks, mark{offset: len(r.data), pts: previous.pts.Add(frameTicks(i, next.rate))})
+		if data := f.frame(i, missing); data != nil {
+			r.data = append(r.data, data...)
+			continue
+		}
 		r.data = append(r.data, silent...)
 	}
 	return

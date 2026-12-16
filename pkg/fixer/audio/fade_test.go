@@ -16,13 +16,6 @@ import (
 	"github.com/aethiopicuschan/tsfixer/pkg/ts/tstest"
 )
 
-const (
-	// testFadeFrames and testFadeStep are the length of a fade in frames and
-	// the number of steps global_gain changes by per frame.
-	testFadeFrames = 16
-	testFadeStep   = 2
-)
-
 // playable describes synthetic ADTS frames with a valid syntax.
 type playable struct {
 	fixed uint32
@@ -35,6 +28,9 @@ type playable struct {
 	extension int
 	// badCRC writes a wrong CRC.
 	badCRC bool
+	// window returns window_sequence of the i-th frame, which must not be 2
+	// (short windows); nil means a plain long window.
+	window func(i int) int
 }
 
 // frame returns the i-th frame with the gain of every channel lowered.
@@ -46,7 +42,11 @@ func (p playable) frame(t *testing.T, i int, reduction int) (frame []byte) {
 			bits = append(bits, byte(v>>n)&1)
 		}
 	}
-	info := func() { write(1<<1, 11) } // one long window with max_sfb = 1
+	window := 0
+	if p.window != nil {
+		window = p.window(i)
+	}
+	info := func() { write(window<<8|1<<1, 11) } // one window with max_sfb = 1
 	channel := 0
 	stream := func(common bool) {
 		gain := 150
@@ -122,18 +122,35 @@ func (p playable) frame(t *testing.T, i int, reduction int) (frame []byte) {
 	return
 }
 
-// reductions returns the number of steps every frame is to be lowered by,
-// given which frames are silent.
-func reductions(silent []bool) (steps []int) {
-	steps = make([]int, len(silent))
-	for i := range silent {
-		for j := range silent {
-			if distance := max(i-j, j-i); silent[j] && distance > 0 {
-				steps[i] = max(steps[i], testFadeStep*(testFadeFrames+1-distance))
-			}
+// faded returns the frames Fade has to produce in place of the lost ones:
+// up to six copies of the nearest usable frame, the first one 2 steps quieter
+// and every other 4 steps quieter than the one before, and silence beyond.
+// first is the number of the first frame in expected, whose other frames are
+// left as they are.
+func (p playable) faded(t *testing.T, expected []want, lost []bool, first int, usable func(i int) bool) {
+	t.Helper()
+	for i := range expected {
+		if !lost[i] {
+			continue
+		}
+		before, after := i, i
+		for before >= 0 && lost[before] {
+			before--
+		}
+		for after < len(lost) && lost[after] {
+			after++
+		}
+		source, distance := -1, 7
+		if before >= 0 && usable(first+before) {
+			source, distance = before, i-before
+		}
+		if after < len(lost) && usable(first+after) && (source < 0 || after-i < distance) {
+			source, distance = after, after-i
+		}
+		if distance <= 6 {
+			expected[i].data = p.frame(t, first+source, 4*distance-2)
 		}
 	}
-	return
 }
 
 func TestFade(t *testing.T) {
@@ -144,9 +161,24 @@ func TestFade(t *testing.T) {
 	assert.Equal(t, "fade", fixer.Name())
 }
 
-func TestFade_Volume(t *testing.T) {
+func TestFade_Fill(t *testing.T) {
 	t.Parallel()
 
+	const (
+		longStart = 1
+		longStop  = 3
+	)
+	always := func(i int) bool { return true }
+	never := func(i int) bool { return false }
+	// windowAt returns a playable.window function with one special frame.
+	windowAt := func(at int, window int) func(i int) int {
+		return func(i int) int {
+			if i == at {
+				return window
+			}
+			return 0
+		}
+	}
 	stereo := playable{fixed: testStereo}
 	testcases := []struct {
 		name   string
@@ -154,29 +186,31 @@ func TestFade_Volume(t *testing.T) {
 		layout layout
 		// lost lists the PES packets that are lost.
 		lost []int
-		// untouched tells that no volume may change.
-		untouched bool
+		// usable tells which frames may be copied.
+		usable func(i int) bool
 	}{
-		{name: "undamaged", frames: stereo, layout: layout{frames: 60}},
-		{name: "single frame", frames: stereo, layout: layout{frames: 60}, lost: []int{30}},
-		{name: "several frames", frames: stereo, layout: layout{frames: 60}, lost: []int{30, 31, 32}},
-		{name: "fades meet", frames: stereo, layout: layout{frames: 80}, lost: []int{30, 41}},
-		{name: "two frames between losses", frames: stereo, layout: layout{frames: 60}, lost: []int{30, 33}},
-		{name: "fades touch", frames: stereo, layout: layout{frames: 100}, lost: []int{30, 63}},
-		{name: "near the start", frames: stereo, layout: layout{frames: 60}, lost: []int{3}},
-		{name: "near the end", frames: stereo, layout: layout{frames: 60}, lost: []int{55}},
-		{name: "two frames per PES packet", frames: stereo, layout: layout{frames: 80, perPES: 2}, lost: []int{20}},
-		{name: "frames straddle PES packets", frames: stereo, layout: layout{frames: 80, pesSize: 720}, lost: []int{12}},
-		{name: "frames straddle small PES packets", frames: stereo, layout: layout{frames: 80, pesSize: 150}, lost: []int{60}},
-		{name: "second audio stream", frames: stereo, layout: layout{frames: 60, second: true}, lost: []int{30}},
-		{name: "mono without CRC", frames: playable{fixed: testFixed(1, 3, 1), elements: []int{0}}, layout: layout{frames: 60}, lost: []int{30}},
-		{name: "dual mono", frames: playable{fixed: testFixed(0, 3, 0), elements: []int{0, 0}, gains: []int{150, 120}}, layout: layout{frames: 60}, lost: []int{30}},
-		{name: "5.1 channels", frames: playable{fixed: testFixed(0, 3, 6), elements: []int{0, 1, 1, 3}, gains: []int{150, 140, 141, 130, 131, 120}}, layout: layout{frames: 60}, lost: []int{30}},
-		{name: "silent channel does not hold back the other", frames: playable{fixed: testStereo, gains: []int{150, 0}}, layout: layout{frames: 60}, lost: []int{30}},
-		{name: "gain reaches its limit", frames: playable{fixed: testStereo, gains: []int{150, 10}}, layout: layout{frames: 60}, lost: []int{30}},
-		{name: "SBR data", frames: playable{fixed: testStereo, extension: 0xD}, layout: layout{frames: 60}, lost: []int{30}, untouched: true},
-		{name: "SBR data with CRC", frames: playable{fixed: testStereo, extension: 0xE}, layout: layout{frames: 60}, lost: []int{30}, untouched: true},
-		{name: "CRC is not understood", frames: playable{fixed: testStereo, badCRC: true}, layout: layout{frames: 60}, lost: []int{30}, untouched: true},
+		{name: "undamaged", frames: stereo, layout: layout{frames: 60}, usable: always},
+		{name: "one frame", frames: stereo, layout: layout{frames: 60}, lost: []int{30}, usable: always},
+		{name: "two frames", frames: stereo, layout: layout{frames: 60}, lost: []int{30, 31}, usable: always},
+		{name: "three frames", frames: stereo, layout: layout{frames: 60}, lost: []int{30, 31, 32}, usable: always},
+		{name: "as many frames as can be copied", frames: stereo, layout: layout{frames: 60}, lost: []int{20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31}, usable: always},
+		{name: "silence in the middle", frames: stereo, layout: layout{frames: 60}, lost: []int{20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33}, usable: always},
+		{name: "two losses", frames: stereo, layout: layout{frames: 60}, lost: []int{30, 33}, usable: always},
+		{name: "two frames per PES packet", frames: stereo, layout: layout{frames: 80, perPES: 2}, lost: []int{20}, usable: always},
+		{name: "frames straddle PES packets", frames: stereo, layout: layout{frames: 80, pesSize: 720}, lost: []int{12}, usable: always},
+		{name: "frames straddle small PES packets", frames: stereo, layout: layout{frames: 80, pesSize: 150}, lost: []int{60}, usable: always},
+		{name: "second audio stream", frames: stereo, layout: layout{frames: 60, second: true}, lost: []int{30}, usable: always},
+		{name: "mono without CRC", frames: playable{fixed: testFixed(1, 3, 1), elements: []int{0}}, layout: layout{frames: 60}, lost: []int{30, 31, 32}, usable: always},
+		{name: "dual mono", frames: playable{fixed: testFixed(0, 3, 0), elements: []int{0, 0}, gains: []int{150, 120}}, layout: layout{frames: 60}, lost: []int{30, 31, 32}, usable: always},
+		{name: "5.1 channels", frames: playable{fixed: testFixed(0, 3, 6), elements: []int{0, 1, 1, 3}, gains: []int{150, 140, 141, 130, 131, 120}}, layout: layout{frames: 60}, lost: []int{30, 31, 32}, usable: always},
+		{name: "silent channel does not hold back the other", frames: playable{fixed: testStereo, gains: []int{150, 0}}, layout: layout{frames: 60}, lost: []int{30, 31, 32}, usable: always},
+		{name: "gain reaches its limit", frames: playable{fixed: testStereo, gains: []int{150, 4}}, layout: layout{frames: 60}, lost: []int{30, 31, 32, 33}, usable: always},
+		{name: "window of the frame in front does not fit", frames: playable{fixed: testStereo, window: windowAt(29, longStart)}, layout: layout{frames: 60}, lost: []int{30, 31, 32}, usable: func(i int) bool { return i != 29 }},
+		{name: "window of the frame behind does not fit", frames: playable{fixed: testStereo, window: windowAt(38, longStop)}, layout: layout{frames: 60}, lost: []int{30, 31, 32, 33, 34, 35, 36, 37}, usable: func(i int) bool { return i != 38 }},
+		{name: "no window fits", frames: playable{fixed: testStereo, window: func(i int) int { return longStart }}, layout: layout{frames: 60}, lost: []int{30, 31}, usable: never},
+		{name: "SBR data", frames: playable{fixed: testStereo, extension: 0xD}, layout: layout{frames: 60}, lost: []int{30}, usable: never},
+		{name: "SBR data with CRC", frames: playable{fixed: testStereo, extension: 0xE}, layout: layout{frames: 60}, lost: []int{30}, usable: never},
+		{name: "CRC is not understood", frames: playable{fixed: testStereo, badCRC: true}, layout: layout{frames: 60}, lost: []int{30}, usable: never},
 	}
 
 	for _, tc := range testcases {
@@ -196,55 +230,32 @@ func TestFade_Volume(t *testing.T) {
 			}
 			lost := s.lost(indices...)
 			expected := s.concealed(t, lost, false)
-			for i, steps := range reductions(lost) {
-				if !lost[i] && !tc.untouched {
-					expected[i].data = tc.frames.frame(t, i, steps)
-				}
-			}
+			tc.frames.faded(t, expected, lost, 0, tc.usable)
 			assertFrames(t, expected, out, testAudioPID, 0, false)
 			assert.Zero(t, lossesOf(out, testAudioPID))
 		})
 	}
 }
 
-func TestFade_LongHole(t *testing.T) {
+func TestFade_ConfigurationChange(t *testing.T) {
 	t.Parallel()
 
-	frames := playable{fixed: testStereo}
-	frame := func(i int) []byte { return frames.frame(t, i, 0) }
-	testcases := []struct {
-		name   string
-		layout layout
-	}{
-		{name: "aligned", layout: layout{frames: 700, frame: frame}},
-		{name: "frames straddle PES packets", layout: layout{frames: 700, frame: frame, pesSize: 720}},
-	}
+	// The stream changes from stereo to mono while frames are lost. Only the
+	// frame behind the loss is copied, so that the change happens once.
+	stereo, mono := playable{fixed: testStereo}, playable{fixed: testFixed(0, 3, 1), elements: []int{0}}
+	s := layout{frames: 60, frame: func(i int) []byte {
+		if i < 31 {
+			return stereo.frame(t, i, 0)
+		}
+		return mono.frame(t, i, 0)
+	}}.build()
+	indices := s.packetsOf(30, 31, 32)
+	lost := s.lost(indices...)
+	out := fix(t, audio.NewFade(), tstest.Drop(s.data, indices...))
 
-	for _, tc := range testcases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			// A hole that is too long to be filled stays a hole, but the sound
-			// fades out in front of it and in behind it.
-			s := tc.layout.build()
-			var pes []int
-			for i := len(s.pes) / 10; i < len(s.pes)*9/10; i++ {
-				pes = append(pes, i)
-			}
-			indices := s.packetsOf(pes...)
-			lost := s.lost(indices...)
-			out := fix(t, audio.NewFade(), tstest.Drop(s.data, indices...))
-
-			var expected []want
-			for i, steps := range reductions(lost) {
-				if !lost[i] {
-					expected = append(expected, want{data: frames.frame(t, i, steps), pts: s.pts[i]})
-				}
-			}
-			assertFrames(t, expected, out, testAudioPID, 0, true)
-			assert.Equal(t, 1, lossesOf(out, testAudioPID))
-		})
-	}
+	expected := s.concealed(t, lost, false)
+	mono.faded(t, expected, lost, 0, func(i int) bool { return i >= 31 })
+	assertFrames(t, expected, out, testAudioPID, 0, false)
 }
 
 func TestFade_Random(t *testing.T) {
@@ -272,27 +283,30 @@ func TestFade_Random(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%d", l.name, seed), func(t *testing.T) {
 				t.Parallel()
 
-				// Apart from the volume the output is that of Silence, and
-				// the volume follows from where the silence is.
+				// The output is that of Silence with copies in place of the
+				// silent frames that are close to an intact one.
 				input := randomDamage(s, rand.New(rand.NewPCG(seed, 2)))
 				skip := max(s.offsets[first], 0)
 				expected := framesOf(t, fix(t, audio.NewSilence(), input), testAudioPID, skip, false)
 				out := fix(t, audio.NewFade(), input)
 				got := framesOf(t, out, testAudioPID, skip, false)
+				lost := make([]bool, len(expected))
+				for i := range expected {
+					lost[i] = bytes.Equal(expected[i].data, silent)
+				}
+				assert.Contains(t, lost, true)
+				frames.faded(t, expected, lost, first, func(i int) bool { return true })
 				if !assert.Len(t, got, len(expected)) {
 					return
 				}
-				holes := make([]bool, len(expected))
+				// The size of the generated frames decides how they are cut
+				// into PES packets, and so which of them have a PTS.
 				for i := range expected {
-					holes[i] = bytes.Equal(expected[i].data, silent)
-				}
-				assert.Contains(t, holes, true)
-				for i, steps := range reductions(holes) {
-					if !holes[i] {
-						expected[i].data = frames.frame(t, first+i, steps)
+					assert.Equal(t, expected[i].data, got[i].data, "frame %d", i)
+					if got[i].pts.Valid() {
+						assert.Equal(t, s.pts[first+i], got[i].pts, "PTS of frame %d", i)
 					}
 				}
-				assert.Equal(t, expected, got)
 				assert.Zero(t, lossesOf(out, testAudioPID))
 				assert.Zero(t, len(out)%ts.PacketSize)
 			})
