@@ -112,12 +112,14 @@ const (
 	rowsCopied
 	// rowsMoved replaces them by copies that follow the motion around them.
 	rowsMoved
+	// rowsChosen decides between the others for every picture (see choose).
+	rowsChosen
 )
 
 // freezeStrategy is the strategy of the Freeze fixer, and with another value
-// of rows the one of the Slice or the MV fixer. It follows the pictures of one stream in decode
-// order and knows at any time whether the reference pictures of the decoder
-// are the ones the encoder meant.
+// of rows the one of the Slice, the MV or the Auto fixer. It follows the
+// pictures of one stream in decode order and knows at any time whether the
+// reference pictures of the decoder are the ones the encoder meant.
 type freezeStrategy struct {
 	// rows tells whether and how a damaged P or B picture is repaired row by
 	// row where that is possible, instead of being replaced.
@@ -299,8 +301,13 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 		out.keep = true
 		return
 	}
-	repair := s.rows != rowsKept && !replaced && pic != nil && repairable(pic) &&
-		(bidirectional || 2*pic.missing <= len(pic.rows))
+	// motion is what the missing rows follow if the picture is repaired, or
+	// nil if they are unmoved copies.
+	var motion *motionField
+	repair := false
+	if !usable && !replaced && pic != nil && repairable(pic) {
+		motion, repair = s.repair(a, pic, pts)
+	}
 	switch {
 	case codingType == pictureTypeI && usable:
 		renewed := pic.sequence != s.sequence
@@ -316,7 +323,7 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 	case !bidirectional && repair:
 		s.leading = false
 		s.anchor(pts, dts, pic.extension.progressiveFrame)
-		s.repaired(a, pic, pts, out)
+		s.repaired(a, pic, motion, pts, out)
 	case !bidirectional:
 		// The sequence_header of a replaced I picture stays, its
 		// group_of_pictures_header goes.
@@ -335,7 +342,7 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 	case usable && !replaced:
 		s.intact(a, pic, pts, out)
 	case repair:
-		s.repaired(a, pic, pts, out)
+		s.repaired(a, pic, motion, pts, out)
 	default:
 		payload := s.synthesize(nil, false, pts, dts)
 		out.pes = []ts.PES{{RawHeader: u.RawHeader, Payload: payload, RandomAccess: u.RandomAccess}}
@@ -392,17 +399,39 @@ func (s *freezeStrategy) intact(a *assessment, pic *picture, pts ts.Timestamp, o
 		out.keep = true
 		return
 	}
-	s.repaired(a, pic, pts, out)
+	s.repaired(a, pic, nil, pts, out)
 }
 
-// repaired passes on the picture with its missing rows replaced.
-func (s *freezeStrategy) repaired(a *assessment, pic *picture, pts ts.Timestamp, out *outcome) {
-	s.baseReference, s.baseTime = pic.header.temporalReference, pts
-	u := a.unit
-	var motion *motionField
-	if s.rows == rowsMoved && pic.missing > 0 {
+// repair decides whether the missing rows of a repairable picture are
+// replaced, and by what: copies that follow motion, or unmoved ones if it is
+// nil. ok is false if the picture has to be replaced as a whole.
+func (s *freezeStrategy) repair(a *assessment, pic *picture, pts ts.Timestamp) (motion *motionField, ok bool) {
+	rows := s.rows
+	if rows == rowsKept {
+		return
+	}
+	if rows != rowsCopied {
 		motion = newMotionField(a, pic, s.referencesOf(pts))
 	}
+	if rows == rowsChosen {
+		rows = motion.choose()
+		ok = rows != rowsKept
+	} else {
+		// A band of more than half of a picture is no band any more, and the
+		// pictures up to the next I picture would build upon it.
+		ok = pic.header.codingType == pictureTypeB || 2*pic.missing <= len(pic.rows)
+	}
+	if rows != rowsMoved {
+		motion = nil
+	}
+	return
+}
+
+// repaired passes on the picture with its missing rows, if any, replaced by
+// copies that follow motion, or by unmoved ones if it is nil.
+func (s *freezeStrategy) repaired(a *assessment, pic *picture, motion *motionField, pts ts.Timestamp, out *outcome) {
+	s.baseReference, s.baseTime = pic.header.temporalReference, pts
+	u := a.unit
 	out.pes = []ts.PES{{RawHeader: u.RawHeader, Payload: appendRepaired(nil, a, pic, motion), RandomAccess: u.RandomAccess}}
 }
 

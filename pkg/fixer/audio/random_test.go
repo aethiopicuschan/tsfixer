@@ -82,7 +82,7 @@ func TestConceal_Random(t *testing.T) {
 			skip = s.offsets[1]
 		}
 		for seed := range uint64(30) {
-			for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
+			for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade(), audio.NewAuto()} {
 				t.Run(fmt.Sprintf("%s/%d/%s", l.name, seed, fixer.Name()), func(t *testing.T) {
 					t.Parallel()
 
@@ -108,7 +108,7 @@ func TestConceal_Random(t *testing.T) {
 						switch {
 						case bytes.Equal(frame.data, s.frames[first+i]):
 						case bytes.Equal(frame.data, silent):
-						case fixer.Name() == "repeat" && i > 0 && bytes.Equal(frame.data, s.frames[first+i-1]):
+						case repeats(fixer) && i > 0 && bytes.Equal(frame.data, s.frames[first+i-1]):
 						default:
 							assert.Fail(t, "unexpected frame", "frame %d", i)
 						}

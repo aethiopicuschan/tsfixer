@@ -1,0 +1,6 @@
+version: 1
+mode: build # build (default) or files
+dependencies: true # also inspect other modules (default)
+
+rules:
+  all: true

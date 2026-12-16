@@ -1718,7 +1718,9 @@ func TestTransformer_Abandoned(t *testing.T) {
 		_, err := transformer.Read(make([]byte, 1000))
 		assert.NoError(t, err)
 	}
-	assert.Equal(t, before, runtime.NumGoroutine())
+	// The goroutine of the test before this one may still have been about to
+	// exit when they were counted first, so there may be fewer now.
+	assert.LessOrEqual(t, runtime.NumGoroutine(), before)
 }
 
 func BenchmarkTransformerKeep(b *testing.B) {

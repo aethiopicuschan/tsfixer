@@ -119,6 +119,17 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Generate checksums
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+
+          # Plain file names, so that "sha256sum -c" works next to the downloads.
+          sha256sum tsfixer_* > checksums.txt
+          sha256sum -c checksums.txt
+          cat checksums.txt
+
       - name: Create release
         shell: bash
         env:
