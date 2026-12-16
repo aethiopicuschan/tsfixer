@@ -78,14 +78,16 @@ tsfixer --list
 | --- | --- | --- |
 | `silence` | 損傷したフレームを、同じチャンネル構成の無音フレームに置き換えます。 | ノイズの代わりに、ごく短い無音になります。 |
 | `repeat` | 1フレームのみの欠損に限り、直前の正常なフレームを複製します。それ以上の欠損は`silence`と同じ扱いになります。 | 持続音では無音より目立ちにくくなります。 |
+| `fade` | 損傷したフレームを、直前と直後の正常なフレームのコピーで埋めます。元のフレームから離れるほどコピーの音量を下げ、片側6フレーム(約0.13秒)より離れた部分は無音にします。 | 短い欠損では音がほぼ途切れずにつながります。同じ音の繰り返しになるため、音が大きく変化する箇所では、わずかに濁って聞こえることがあります。 |
 | `none` (既定) | 音声の補完を行いません。 | - |
+
+`fade`は、AAC-LCのうちコピーしても自然につながるフレームのみを利用します。急激に変化する音のフレームや、SBRを使うHE-AACなどのフレームはコピーせず、前後のどちらも利用できない場合は`silence`と同じ結果になります。
 
 ### 将来的に実装を予定している手法
 
-以下のような手法にも対応したいと考えています。いずれもGitHubの[Issues](httpsL//github.com/aethiopicuschan/tsfixer/issues)にタスクとして定義しています。その他にも機能追加を予定している場合は、同じくIssueを予め作成してから作業を行います。
+以下のような手法にも対応したいと考えています。いずれもGitHubの[Issues](https://github.com/aethiopicuschan/tsfixer/issues)にタスクとして定義しています。その他にも機能追加を予定している場合は、同じくIssueを予め作成してから作業を行います。
 
 - [動きベクトルを流用した映像の補完](https://github.com/aethiopicuschan/tsfixer/issues/1)
-- [音量値の書き換えによる音声のフェード](https://github.com/aethiopicuschan/tsfixer/issues/2)
 - [損傷GOPのみを再エンコードする映像の補完 (外部ffmpegの利用)](https://github.com/aethiopicuschan/tsfixer/issues/3)
 
 また、バグ報告や機能要望も[Issues](https://github.com/aethiopicuschan/tsfixer/issues)にて受け付けています。PRでの修正提案も歓迎しています。

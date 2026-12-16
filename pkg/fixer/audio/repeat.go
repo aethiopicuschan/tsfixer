@@ -40,7 +40,7 @@ func (r *Repeat) Description() string {
 // a silent frame as Silence does, and the same holds for a stream without
 // damage. Errors of the input surface when the output is read.
 func (r *Repeat) Fix(input io.Reader) (output io.Reader, err error) {
-	output = conceal(input, true)
+	output = conceal(input, methodRepeat)
 	return
 }
 
@@ -48,6 +48,6 @@ func (r *Repeat) Fix(input io.Reader) (output io.Reader, err error) {
 // stream, and nil for any other stream, so that the fixer can share one pass
 // over the transport stream with a video fixer.
 func (r *Repeat) Select(program ts.Program, stream ts.Stream) (handler ts.Handler) {
-	handler = selectStream(stream, true)
+	handler = selectStream(stream, methodRepeat)
 	return
 }

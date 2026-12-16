@@ -82,7 +82,7 @@ func TestConceal_Random(t *testing.T) {
 			skip = s.offsets[1]
 		}
 		for seed := range uint64(30) {
-			for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat()} {
+			for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
 				t.Run(fmt.Sprintf("%s/%d/%s", l.name, seed, fixer.Name()), func(t *testing.T) {
 					t.Parallel()
 

@@ -633,7 +633,7 @@ func TestConceal(t *testing.T) {
 		},
 	}
 
-	fixers := []types.Fixer{audio.NewSilence(), audio.NewRepeat()}
+	fixers := []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()}
 
 	for _, tc := range testcases {
 		for _, fixer := range fixers {
@@ -704,7 +704,7 @@ func TestConceal_InvisibleLoss(t *testing.T) {
 		}
 		silent := testSilent(t, s.frames[0])
 		for lost := 20; lost < 28; lost++ {
-			for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat()} {
+			for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
 				t.Run(fmt.Sprintf("%s/%d/%s", tc.name, lost, fixer.Name()), func(t *testing.T) {
 					t.Parallel()
 
@@ -781,7 +781,7 @@ func TestConceal_CRC(t *testing.T) {
 	}
 
 	for _, tc := range testcases {
-		for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat()} {
+		for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
 			t.Run(tc.name+"/"+fixer.Name(), func(t *testing.T) {
 				t.Parallel()
 
@@ -817,7 +817,7 @@ func TestConceal_Select(t *testing.T) {
 	}
 
 	for _, tc := range testcases {
-		for _, fixer := range []types.StreamFixer{audio.NewSilence(), audio.NewRepeat()} {
+		for _, fixer := range []types.StreamFixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
 			t.Run(tc.name+"/"+fixer.Name(), func(t *testing.T) {
 				t.Parallel()
 
@@ -843,7 +843,7 @@ func TestConceal_SharedPass(t *testing.T) {
 	s := layout{frames: 24, second: true}.build()
 	input := tstest.Drop(s.data, append(s.packetsOf(5, 6), s.pes[12][0]+1)...)
 
-	for _, fixer := range []types.StreamFixer{audio.NewSilence(), audio.NewRepeat()} {
+	for _, fixer := range []types.StreamFixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
 		t.Run(fixer.Name(), func(t *testing.T) {
 			t.Parallel()
 
@@ -883,7 +883,7 @@ func TestConceal_NoTimestamps(t *testing.T) {
 	}
 
 	for _, tc := range testcases {
-		for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat()} {
+		for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
 			t.Run(tc.name+"/"+fixer.Name(), func(t *testing.T) {
 				t.Parallel()
 
@@ -925,7 +925,7 @@ func TestConceal_Input(t *testing.T) {
 	}
 
 	for _, tc := range testcases {
-		for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat()} {
+		for _, fixer := range []types.Fixer{audio.NewSilence(), audio.NewRepeat(), audio.NewFade()} {
 			t.Run(tc.name+"/"+fixer.Name(), func(t *testing.T) {
 				t.Parallel()
 

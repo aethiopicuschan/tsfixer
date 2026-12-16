@@ -35,13 +35,26 @@ const (
 	crcSampleFrames = 16
 )
 
+// method tells how the place of damaged and lost frames is filled.
+type method uint8
+
+const (
+	// methodSilence fills it with silent frames.
+	methodSilence method = iota
+	// methodRepeat replaces a single lost frame by a copy of the frame in
+	// front of it and is the same as methodSilence otherwise.
+	methodRepeat
+	// methodFade fills it with ever quieter copies of the frames next to it
+	// (see fade) and the rest with silent frames.
+	methodFade
+)
+
 // conceal returns a reader that yields input with the damaged parts of every
-// ADTS audio stream concealed. With repeat set, a single lost frame is
-// replaced by a copy of the frame in front of it instead of a silent frame.
-func conceal(input io.Reader, repeat bool) (output io.Reader) {
+// ADTS audio stream concealed by m.
+func conceal(input io.Reader, m method) (output io.Reader) {
 	output = ts.NewTransformer(input, ts.Config{
 		Select: func(program ts.Program, stream ts.Stream) (handler ts.Handler) {
-			handler = selectStream(stream, repeat)
+			handler = selectStream(stream, m)
 			return
 		},
 	})
@@ -50,11 +63,11 @@ func conceal(input io.Reader, repeat bool) (output io.Reader) {
 
 // selectStream returns a new handler if stream is an ADTS audio stream, and
 // nil otherwise.
-func selectStream(stream ts.Stream, repeat bool) (handler ts.Handler) {
+func selectStream(stream ts.Stream, m method) (handler ts.Handler) {
 	if stream.Type != ts.StreamTypeAACADTS {
 		return
 	}
-	handler = newHandler(repeat)
+	handler = newHandler(m)
 	return
 }
 
@@ -136,8 +149,8 @@ type breakPoint struct {
 // stream selects, the less likely that is, since a loss on a PID that no
 // handler takes care of can pass for a legal duplicate packet.
 type handler struct {
-	// repeat selects the copy of the previous frame for single lost frames.
-	repeat bool
+	// method tells how holes in the timeline are filled.
+	method method
 
 	// buf holds the elementary stream from offset base on.
 	buf  []byte
@@ -212,8 +225,8 @@ type handler struct {
 }
 
 // newHandler creates the handler of one elementary stream.
-func newHandler(repeat bool) (h *handler) {
-	h = &handler{repeat: repeat, aligned: true, perPES: 1}
+func newHandler(m method) (h *handler) {
+	h = &handler{method: m, aligned: true, perPES: 1}
 	h.reset()
 	return
 }
@@ -1042,7 +1055,7 @@ func (h *handler) fill(r *region, previous frame, hasPrevious bool, next frame) 
 		r.hole = true
 		return
 	}
-	if h.repeat && missing == 1 && len(previous.data) > 0 && !next.final {
+	if h.method == methodRepeat && missing == 1 && len(previous.data) > 0 && !next.final {
 		r.marks = append(r.marks, mark{offset: len(r.data), pts: previous.pts.Add(slot)})
 		r.data = append(r.data, previous.data...)
 		return
@@ -1056,8 +1069,16 @@ func (h *handler) fill(r *region, previous frame, hasPrevious bool, next frame) 
 	if !ok {
 		return
 	}
+	var f fade
+	if h.method == methodFade {
+		f = h.newFade(previous, next)
+	}
 	for i := int64(1); i <= missing; i++ {
 		r.marks = append(r.marks, mark{offset: len(r.data), pts: previous.pts.Add(frameTicks(i, next.rate))})
+		if data := f.frame(i, missing); data != nil {
+			r.data = append(r.data, data...)
+			continue
+		}
 		r.data = append(r.data, silent...)
 	}
 	return
