@@ -16,7 +16,7 @@ import (
 
 const (
 	// fetchTimeout is the maximum duration of a request to the repository.
-	fetchTimeout = 10 * time.Second
+	fetchTimeout = 5 * time.Second
 	// maxRefsSize is the maximum size of the ref advertisement to read.
 	maxRefsSize = 8 << 20
 	// tagRefPrefix is the prefix of the tag references.
