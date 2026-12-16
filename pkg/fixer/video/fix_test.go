@@ -16,7 +16,7 @@ import (
 
 // allFixers returns the fixers that share the handler of the package.
 func allFixers() (fixers []types.Fixer) {
-	fixers = []types.Fixer{video.NewTrim(), video.NewSlice(), video.NewFreeze()}
+	fixers = []types.Fixer{video.NewTrim(), video.NewSlice(), video.NewMV(), video.NewFreeze()}
 	return
 }
 
@@ -165,7 +165,7 @@ func TestFix_FillLimit(t *testing.T) {
 	}
 
 	for _, tc := range testcases {
-		for _, fixer := range []types.Fixer{video.NewSlice(), video.NewFreeze()} {
+		for _, fixer := range []types.Fixer{video.NewSlice(), video.NewMV(), video.NewFreeze()} {
 			t.Run(tc.name+"/"+fixer.Name(), func(t *testing.T) {
 				t.Parallel()
 
@@ -269,7 +269,7 @@ func (rewriter) Select(program ts.Program, stream ts.Stream) (handler ts.Handler
 func TestFix_SinglePass(t *testing.T) {
 	t.Parallel()
 
-	for _, fixer := range []types.Fixer{video.NewSlice(), video.NewFreeze()} {
+	for _, fixer := range []types.Fixer{video.NewSlice(), video.NewMV(), video.NewFreeze()} {
 		t.Run(fixer.Name(), func(t *testing.T) {
 			t.Parallel()
 

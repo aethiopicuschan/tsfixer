@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"sync"
 
+	"github.com/aethiopicuschan/m2vsyntax"
+
 	"github.com/aethiopicuschan/tsfixer/pkg/ts"
 )
 
@@ -71,7 +73,7 @@ type part struct {
 	// reach a decoder.
 	intact bool
 	// checked reports that the syntax of the slice was read (see
-	// sliceSyntax.check), which is the case for a terminated slice of a
+	// m2vsyntax.Slice), which is the case for a terminated slice of a
 	// picture that can be verified. Its verdict went into intact.
 	checked bool
 	// firstColumn and lastColumn are the columns of the first and the last
@@ -118,14 +120,14 @@ type picture struct {
 	quantiserScaleCode uint8
 	// syntax holds what the syntax of the slices of the picture depends on.
 	// It is only meaningful if verifiable returns true.
-	syntax sliceSyntax
+	syntax m2vsyntax.Picture
 }
 
 // verifiable reports whether the syntax of the slices of the picture can be
 // read: it takes a frame picture with intact headers in a known sequence of
 // the 4:2:0 format.
 func (p *picture) verifiable() (ok bool) {
-	ok = p.frame() && p.hasSequence && p.sequence.addressable() && p.sequence.chromaFormat == chromaFormat420
+	ok = p.frame() && p.hasSequence && p.sequence.addressable() && p.sequence.chromaFormat == uint8(m2vsyntax.Chroma420)
 	return
 }
 
@@ -199,6 +201,7 @@ func (a *assessment) intact() (ok bool) {
 type assessor struct {
 	elements   []element
 	boundaries []int
+	slice      m2vsyntax.Slice
 }
 
 // breaks returns the offsets of u at which the start code scan has to
@@ -224,7 +227,7 @@ func (c *assessor) breaks(u *ts.Unit) (offsets []int) {
 //     the next start code or the end of its run. Its syntax tells where it
 //     ends, so it needs no start code behind it to be complete.
 //   - A slice must be terminated by a start code in its run and its syntax
-//     must be well-formed (see sliceSyntax.check): the macroblocks are
+//     must be well-formed (see m2vsyntax.Slice): the macroblocks are
 //     counted and every variable length code is read, without decoding
 //     anything. This also finds the loss that leaves no other trace, a
 //     multiple of 16 packets from the middle of one slice. A slice that
@@ -270,7 +273,7 @@ func (c *assessor) assess(u *ts.Unit, state decodeState, next *ts.Unit) (a *asse
 	if next != nil && continues(next) {
 		state.unaligned = true
 	}
-	a.attribute(&state)
+	a.attribute(&state, &c.slice)
 	a.judge(&state)
 	a.after = state
 	return
@@ -362,8 +365,9 @@ func (a *assessment) coherent(state *decodeState) (ok bool) {
 }
 
 // attribute walks the parts in order, parses the headers, opens a picture at
-// every picture start and assigns the parts to their pictures.
-func (a *assessment) attribute(state *decodeState) {
+// every picture start and assigns the parts to their pictures. slice is
+// where the slices are parsed into; nothing of it is used afterwards.
+func (a *assessment) attribute(state *decodeState, slice *m2vsyntax.Slice) {
 	payload := a.unit.Payload
 	// coherent is asked for when the first slice needs it. By then the
 	// headers in front of the slices are read, so that a sequence that
@@ -435,14 +439,14 @@ func (a *assessment) attribute(state *decodeState) {
 				pic.firstSlice = i
 			}
 			if pic.verifiable() && len(data) >= 2 {
-				first, last, ok := pic.syntax.check(data)
+				ok := slice.Parse(data, pic.syntax) == nil
 				// A slice that runs into a loss is complete all the same
 				// if its syntax ends with the last macroblock of the row
 				// and nothing but zero bits follows: what was lost began
 				// behind it.
-				if p.terminated || (ok && last == pic.sequence.mbWidth-1) {
+				if p.terminated || (ok && slice.LastColumn == pic.sequence.mbWidth-1) {
 					p.checked = true
-					p.firstColumn, p.lastColumn, p.intact = first, last, ok
+					p.firstColumn, p.lastColumn, p.intact = slice.FirstColumn, slice.LastColumn, ok
 				}
 			}
 		case p.code == codeSequence:
@@ -494,13 +498,15 @@ func (a *assessment) attribute(state *decodeState) {
 				pic.extension = extension
 				pic.decodable = true
 				pic.sequence, pic.hasSequence = state.sequence, state.hasSequence
-				pic.syntax = sliceSyntax{
-					codingType:               pic.header.codingType,
-					fCode:                    extension.fCode,
-					framePredFrameDCT:        extension.framePredFrameDCT,
-					concealmentMotionVectors: extension.concealmentMotionVectors,
-					intraVLCFormat:           extension.intraVLCFormat,
-					mbWidth:                  state.sequence.mbWidth,
+				pic.syntax = m2vsyntax.Picture{
+					CodingType:               m2vsyntax.PictureCodingType(pic.header.codingType),
+					Structure:                m2vsyntax.PictureStructure(extension.pictureStructure),
+					FCode:                    extension.fCode,
+					FramePredFrameDCT:        extension.framePredFrameDCT,
+					ConcealmentMotionVectors: extension.concealmentMotionVectors,
+					IntraVLCFormat:           extension.intraVLCFormat,
+					ChromaFormat:             m2vsyntax.ChromaFormat(state.sequence.chromaFormat),
+					MBWidth:                  state.sequence.mbWidth,
 				}
 				a.reference(pic, state)
 			}

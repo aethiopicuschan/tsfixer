@@ -15,6 +15,7 @@ func GetFixers() []types.Fixer {
 		audio.NewNone(),
 		video.NewFreeze(),
 		video.NewSlice(),
+		video.NewMV(),
 		video.NewTrim(),
 		video.NewNone(),
 	}

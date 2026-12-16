@@ -184,7 +184,7 @@ func TestFix_Untouched(t *testing.T) {
 		},
 	}
 
-	fixers := []types.Fixer{video.NewTrim(), video.NewSlice(), video.NewFreeze()}
+	fixers := []types.Fixer{video.NewTrim(), video.NewSlice(), video.NewMV(), video.NewFreeze()}
 
 	for _, tc := range testcases {
 		for _, fixer := range fixers {
@@ -216,7 +216,7 @@ func TestFix_Garbage(t *testing.T) {
 		},
 	}
 
-	fixers := []types.Fixer{video.NewTrim(), video.NewSlice(), video.NewFreeze()}
+	fixers := []types.Fixer{video.NewTrim(), video.NewSlice(), video.NewMV(), video.NewFreeze()}
 
 	for _, tc := range testcases {
 		for _, fixer := range fixers {

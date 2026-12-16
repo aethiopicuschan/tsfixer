@@ -97,18 +97,31 @@ func (f *Freeze) Select(program ts.Program, stream ts.Stream) (handler ts.Handle
 
 // strategy creates the strategy for one video stream.
 func (f *Freeze) strategy() (s strategy) {
-	s = newFreezeStrategy(false)
+	s = newFreezeStrategy(rowsKept)
 	return
 }
 
-// freezeStrategy is the strategy of the Freeze fixer, and with rows set the
-// one of the Slice fixer. It follows the pictures of one stream in decode
+// rowRepair says what becomes of the damaged rows of a P or B picture that is
+// otherwise usable.
+type rowRepair uint8
+
+const (
+	// rowsKept does not repair rows: the picture is replaced as a whole.
+	rowsKept rowRepair = iota
+	// rowsCopied replaces them by unmoved copies of a reference picture.
+	rowsCopied
+	// rowsMoved replaces them by copies that follow the motion around them.
+	rowsMoved
+)
+
+// freezeStrategy is the strategy of the Freeze fixer, and with another value
+// of rows the one of the Slice or the MV fixer. It follows the pictures of one stream in decode
 // order and knows at any time whether the reference pictures of the decoder
 // are the ones the encoder meant.
 type freezeStrategy struct {
-	// rows makes the strategy repair a damaged P or B picture row by row
-	// where that is possible (the Slice fixer) instead of replacing it.
-	rows bool
+	// rows tells whether and how a damaged P or B picture is repaired row by
+	// row where that is possible, instead of being replaced.
+	rows rowRepair
 	// started reports that an intact I picture was seen, so that a decoder
 	// has a picture to repeat. Until then units are only trimmed.
 	started bool
@@ -159,7 +172,7 @@ type freezeStrategy struct {
 }
 
 // newFreezeStrategy creates the strategy for one video stream.
-func newFreezeStrategy(rows bool) (s *freezeStrategy) {
+func newFreezeStrategy(rows rowRepair) (s *freezeStrategy) {
 	s = &freezeStrategy{rows: rows}
 	s.reset()
 	return
@@ -286,7 +299,7 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 		out.keep = true
 		return
 	}
-	repair := s.rows && !replaced && pic != nil && repairable(pic) &&
+	repair := s.rows != rowsKept && !replaced && pic != nil && repairable(pic) &&
 		(bidirectional || 2*pic.missing <= len(pic.rows))
 	switch {
 	case codingType == pictureTypeI && usable:
@@ -382,11 +395,15 @@ func (s *freezeStrategy) intact(a *assessment, pic *picture, pts ts.Timestamp, o
 	s.repaired(a, pic, pts, out)
 }
 
-// repaired passes on the picture with its missing rows replaced by copies.
+// repaired passes on the picture with its missing rows replaced.
 func (s *freezeStrategy) repaired(a *assessment, pic *picture, pts ts.Timestamp, out *outcome) {
 	s.baseReference, s.baseTime = pic.header.temporalReference, pts
 	u := a.unit
-	out.pes = []ts.PES{{RawHeader: u.RawHeader, Payload: appendRepaired(nil, a, pic), RandomAccess: u.RandomAccess}}
+	var motion *motionField
+	if s.rows == rowsMoved && pic.missing > 0 {
+		motion = newMotionField(a, pic, s.referencesOf(pts))
+	}
+	out.pes = []ts.PES{{RawHeader: u.RawHeader, Payload: appendRepaired(nil, a, pic, motion), RandomAccess: u.RandomAccess}}
 }
 
 // synthesize appends a picture that repeats a reference picture to dst and

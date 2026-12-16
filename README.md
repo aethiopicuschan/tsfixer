@@ -52,7 +52,7 @@ tsfixer --input input.ts --output output.ts --video freeze --audio silence
 tsfixer --list
 ```
 
-また、出力先に既にファイルが存在する場合は、上書きせずにエラーとなります。上書きを許可する場合は `--overwrite` オプションを指定してください。
+なお、出力先に既にファイルが存在する場合は、上書きせずにエラーとなります。上書きを許可する場合は `--overwrite` オプションを指定してください。
 
 ### 映像 (`--video`)
 
@@ -61,10 +61,11 @@ tsfixer --list
 | --- | --- | --- |
 | `freeze` | 損傷したピクチャと、それを参照するピクチャを、直前の正常な絵のコピーに置き換えます。 | ブロックノイズの代わりに、1箇所の損傷につき最大0.5秒程度の静止になります。 |
 | `slice` | PピクチャとBピクチャについて、損傷した行(スライス)のみを、参照先の正常な絵の同じ位置のコピーに置き換えます。この方法で補えない損傷は、`freeze`と同じ方法で補完します。 | 静止が画面の一部の帯に限定されます。帯は次のIピクチャまで(最大0.5秒程度)残ることがあり、動きの大きい場面ではずれて見えます。 |
+| `mv` | `slice`と同じく損傷した行のみを置き換えますが、同じ位置のコピーではなく、上下の正常な行の動きベクトルに合わせてずらした位置の絵を使います。 | 静止した場面では`slice`とほぼ同じです。パンやスクロールなど動きのある場面では、帯のずれが目立ちにくくなります。場所ごとに動きが異なる場面や、広い範囲が失われた箇所では、効果が小さくなります。 |
 | `trim` | 損傷したデータを取り除くだけに留め、補完は再生側のデコーダに任せます。 | 再生ソフトやエンコーダの実装に依存します。 |
 | `none` (既定) | 映像の補完を行いません。 | - |
 
-`slice`が`freeze`と同じ方法に切り替わるのは、以下の場合です。切り替わった箇所では、次の正常なIピクチャまで画面全体が静止します。
+`slice`と`mv`が`freeze`と同じ方法に切り替わるのは、以下の場合です。切り替わった箇所では、次の正常なIピクチャまで画面全体が静止します。
 
 - Iピクチャが損傷している場合
 - ピクチャのヘッダが失われている場合
@@ -87,7 +88,14 @@ tsfixer --list
 
 以下のような手法にも対応したいと考えています。いずれもGitHubの[Issues](https://github.com/aethiopicuschan/tsfixer/issues)にタスクとして定義しています。その他にも機能追加を予定している場合は、同じくIssueを予め作成してから作業を行います。
 
-- [動きベクトルを流用した映像の補完](https://github.com/aethiopicuschan/tsfixer/issues/1)
+- [一律に補完手法を決めるのではなく、TSに含まれる破損の内容次第で自動補正する機能を追加する](https://github.com/aethiopicuschan/tsfixer/issues/6)
 - [損傷GOPのみを再エンコードする映像の補完 (外部ffmpegの利用)](https://github.com/aethiopicuschan/tsfixer/issues/3)
 
 また、バグ報告や機能要望も[Issues](https://github.com/aethiopicuschan/tsfixer/issues)にて受け付けています。PRでの修正提案も歓迎しています。
+
+## 関連パッケージ
+
+以下のパッケージを作成して利用しています。いずれも `tsfixer` のために作ったものですが、単体でも利用可能です。
+
+- [github.com/aethiopicuschan/aacsyntax](https://github.com/aethiopicuschan/aacsyntax)
+- [github.com/aethiopicuschan/m2vsyntax](https://github.com/aethiopicuschan/m2vsyntax)
