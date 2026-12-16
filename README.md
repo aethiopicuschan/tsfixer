@@ -18,6 +18,23 @@ go install github.com/aethiopicuschan/tsfixer@latest
 
 そうでない場合は、[Releases](https://github.com/aethiopicuschan/tsfixer/releases)からお使いのOS・アーキテクチャに合ったアーカイブをダウンロードしてください。展開すると実行ファイル(`tsfixer`、Windowsでは`tsfixer.exe`)が入っているので、PATHの通ったディレクトリに配置すれば利用できます。
 
+### チェックサムの確認
+
+Releasesには、各アーカイブのSHA-256をまとめた`checksums.txt`も含まれています(v0.0.2以前を除く)。ダウンロードしたファイルが破損していないかを確認する場合は、アーカイブと同じディレクトリに`checksums.txt`を置いて、以下のコマンドを実行してください。`OK`と表示されれば問題ありません。
+
+```sh
+# Linux
+sha256sum --ignore-missing -c checksums.txt
+# macOS
+shasum -a 256 --ignore-missing -c checksums.txt
+```
+
+Windowsの場合は、PowerShellで以下のコマンドを実行し、表示された値が`checksums.txt`に記載されている値と一致することを確認してください(大文字と小文字の違いは無視して構いません)。
+
+```powershell
+Get-FileHash tsfixer_windows_amd64.zip -Algorithm SHA256
+```
+
 ### macOSでの注意点
 
 配布しているバイナリはApple Developer IDによる署名・公証を行っていません。そのため、ブラウザでダウンロードした場合はGatekeeperによって「開発元を検証できないため開けません」といった警告が表示され、実行がブロックされることがあります。
