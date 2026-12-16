@@ -312,6 +312,9 @@ func checkConcealed(t *testing.T, tc scenario, fixer types.Fixer, whole map[int]
 	checkStream(t, damaged, out, tc.open)
 
 	seen := []int{}
+	// shift is what the temporal_reference of the pictures of a group is
+	// moved by whose I picture was recoded.
+	shift := 0
 	for _, u := range videoUnits(t, out) {
 		// A loss that is marked shows as a gap behind the unit in front.
 		assert.True(t, !u.Damaged() || tc.open > 0)
@@ -334,6 +337,16 @@ func checkConcealed(t *testing.T, tc scenario, fixer types.Fixer, whole map[int]
 			continue
 		}
 		original := s.pictures[position]
+		lost, recoded := tc.recoded[time]
+		if s.specs[position].codingType == video.PictureTypeI {
+			shift = 0
+		}
+		if rows && recoded {
+			shift = s.specs[position-3].temporalReference + 3 - s.specs[position].temporalReference
+			checkRecoded(t, original, u.Payload, s.specs[position], shift, lost)
+			continue
+		}
+		original = renumbered(original, shift)
 		synthesized, repaired := tc.synthesized[time]
 		remaining, trimmed := tc.remaining[time]
 		switch {

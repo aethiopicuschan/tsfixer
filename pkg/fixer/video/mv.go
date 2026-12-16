@@ -42,6 +42,9 @@ func (m *MV) Description() string {
 // pan or a scroll as well. No picture is decoded for this, only the syntax of
 // the intact slices is read.
 //
+// An I picture has no motion vectors, so those of the P picture in front of it
+// are used.
+//
 // A macroblock stands still like with the Slice fixer if its neighbours do,
 // if their motion is so small or so uneven that it means nothing, or if there
 // is none because they are lost or intra coded.

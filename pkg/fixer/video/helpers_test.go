@@ -198,6 +198,8 @@ type frameSpec struct {
 	// slice, if not nil, returns the slice of a row, start code included,
 	// instead of the usual one.
 	slice func(row int, quantiser uint8) (es []byte)
+	// extend, if not nil, changes the picture_coding_extension.
+	extend func(e *video.PictureCodingExtension)
 }
 
 // payloadSize is the number of payload bytes of a transport packet without
@@ -250,7 +252,11 @@ func codedPicture(spec frameSpec, seed int, packetsPerSlice int, pesHeaderSize i
 		es = append(es, 0xAA)
 	}
 	if !spec.legacy {
-		es = video.AppendPictureCodingExtension(es, testExtension(spec.codingType, structure))
+		extension := testExtension(spec.codingType, structure)
+		if spec.extend != nil {
+			spec.extend(&extension)
+		}
+		es = video.AppendPictureCodingExtension(es, extension)
 	}
 	for len(es)+pesHeaderSize < payloadSize {
 		es = append(es, 0)

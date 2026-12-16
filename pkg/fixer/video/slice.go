@@ -34,18 +34,20 @@ func (s *Slice) Description() string {
 	return "Replace only the damaged rows of a picture with copies from a reference picture, and conceal what cannot be repaired this way like freeze."
 }
 
-// Fix returns the input with every damaged P or B picture of its MPEG-2
-// video streams made complete again: each macroblock row whose slices are
+// Fix returns the input with every damaged picture of its MPEG-2 video
+// streams made complete again: each macroblock row whose slices are
 // missing or broken is replaced by a synthesized slice that copies the row
 // from a reference picture, so the damage shrinks to a band that stands
 // still. Later pictures still predict from the repaired rows, so the band
-// may drift until the next I picture.
+// may drift until the next I picture. An I picture cannot copy anything, so it
+// becomes a P picture for this; its intact rows keep their content to the bit.
 //
 // Damage that cannot be repaired this way is concealed like the Freeze
-// fixer does it, for the pictures up to the next intact I picture: a damaged
-// I picture, a picture without its headers, a P picture that lost more than
-// half of its rows (a band that large is no band any more), and pictures
-// that were lost entirely, which are filled in.
+// fixer does it, for the pictures up to the next intact I picture: a picture
+// without its headers, an I or P picture that lost more than half of its rows
+// (a band that large is no band any more), an I picture that ends a stretch
+// concealed this way, and pictures that were lost entirely, which are filled
+// in.
 //
 // A copied row repeats both fields of the reference frame, so in a moving
 // scene the band shows two instants for the one picture it is in. What the
@@ -96,27 +98,7 @@ func appendRepaired(dst []byte, a *assessment, pic *picture, motion *motionField
 	}
 	for row := 1; row <= len(pic.rows); row++ {
 		if !pic.rows[row-1] {
-			if motion != nil {
-				if predictions, moved := motion.predict(row); moved {
-					payload = appendPredictedSlice(payload, predictedSlice{
-						row:                row,
-						codingType:         pic.header.codingType,
-						fCode:              pic.extension.fCode,
-						framePredFrameDCT:  pic.extension.framePredFrameDCT,
-						quantiserScaleCode: pic.quantiserScaleCode,
-						predictions:        predictions,
-					})
-					continue
-				}
-			}
-			payload = appendCopySlice(payload, copySlice{
-				row:                row,
-				mbWidth:            pic.sequence.mbWidth,
-				codingType:         pic.header.codingType,
-				backward:           pic.backward,
-				framePredFrameDCT:  pic.extension.framePredFrameDCT,
-				quantiserScaleCode: pic.quantiserScaleCode,
-			})
+			payload = appendMissingRow(payload, pic, row, pic.header.codingType, pic.extension, motion)
 			continue
 		}
 		for i := pic.firstSlice; i < pic.last; i++ {
@@ -130,5 +112,33 @@ func appendRepaired(dst []byte, a *assessment, pic *picture, motion *motionField
 			payload = append(payload, source[p.start:p.end]...)
 		}
 	}
+	return
+}
+
+// appendMissingRow appends a slice for a missing row of pic to dst: one that
+// follows motion, or a copy slice if motion is nil or has none there. The
+// picture it goes into has the given type and extension.
+func appendMissingRow(dst []byte, pic *picture, row int, codingType uint8, extension pictureCodingExtension, motion *motionField) (payload []byte) {
+	if motion != nil {
+		if predictions, moved := motion.predict(row); moved {
+			payload = appendPredictedSlice(dst, predictedSlice{
+				row:                row,
+				codingType:         codingType,
+				fCode:              extension.fCode,
+				framePredFrameDCT:  extension.framePredFrameDCT,
+				quantiserScaleCode: pic.quantiserScaleCode,
+				predictions:        predictions,
+			})
+			return
+		}
+	}
+	payload = appendCopySlice(dst, copySlice{
+		row:                row,
+		mbWidth:            pic.sequence.mbWidth,
+		codingType:         codingType,
+		backward:           pic.backward,
+		framePredFrameDCT:  extension.framePredFrameDCT,
+		quantiserScaleCode: pic.quantiserScaleCode,
+	})
 	return
 }
