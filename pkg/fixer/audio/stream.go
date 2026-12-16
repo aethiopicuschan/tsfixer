@@ -47,6 +47,9 @@ const (
 	// methodFade fills it with ever quieter copies of the frames next to it
 	// (see fade) and the rest with silent frames.
 	methodFade
+	// methodAuto is the same as methodFade, but the same as methodRepeat where
+	// neither of the frames next to the hole is fit for it.
+	methodAuto
 )
 
 // conceal returns a reader that yields input with the damaged parts of every
@@ -1055,7 +1058,12 @@ func (h *handler) fill(r *region, previous frame, hasPrevious bool, next frame) 
 		r.hole = true
 		return
 	}
-	if h.method == methodRepeat && missing == 1 && len(previous.data) > 0 && !next.final {
+	var f fade
+	if h.method == methodFade || h.method == methodAuto {
+		f = h.newFade(previous, next)
+	}
+	repeat := h.method == methodRepeat || (h.method == methodAuto && !f.usable())
+	if repeat && missing == 1 && len(previous.data) > 0 && !next.final {
 		r.marks = append(r.marks, mark{offset: len(r.data), pts: previous.pts.Add(slot)})
 		r.data = append(r.data, previous.data...)
 		return
@@ -1068,10 +1076,6 @@ func (h *handler) fill(r *region, previous frame, hasPrevious bool, next frame) 
 	}
 	if !ok {
 		return
-	}
-	var f fade
-	if h.method == methodFade {
-		f = h.newFade(previous, next)
 	}
 	for i := int64(1); i <= missing; i++ {
 		r.marks = append(r.marks, mark{offset: len(r.data), pts: previous.pts.Add(frameTicks(i, next.rate))})

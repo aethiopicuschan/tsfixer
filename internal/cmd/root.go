@@ -27,7 +27,7 @@ const (
 	flagOverwrite = "overwrite"
 
 	// defaultFixerName is the name of the fixer used when no fixer is specified.
-	defaultFixerName = "none"
+	defaultFixerName = "auto"
 )
 
 var rootCmd = &cobra.Command{

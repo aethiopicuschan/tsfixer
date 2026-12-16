@@ -386,3 +386,10 @@ func duplicatesOf(data []byte, pid uint16) (n int) {
 	}
 	return
 }
+
+// repeats reports whether fixer repeats a single lost frame of a stream whose
+// frames are not fit for a fade, as those of testFrame are.
+func repeats(fixer types.Fixer) (ok bool) {
+	ok = fixer.Name() == "repeat" || fixer.Name() == "auto"
+	return
+}

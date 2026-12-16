@@ -101,6 +101,12 @@ func (h *handler) newFade(previous frame, next frame) (f fade) {
 	return
 }
 
+// usable reports whether any frame can be generated.
+func (f fade) usable() (ok bool) {
+	ok = f.front != nil || f.back != nil
+	return
+}
+
 // frame returns the i-th of missing frames, counted from 1, or nil if it
 // has to be silent.
 func (f fade) frame(i int64, missing int64) (data []byte) {
