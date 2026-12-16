@@ -9,6 +9,7 @@ import (
 // GetFixers returns a list of available fixers.
 func GetFixers() []types.Fixer {
 	return []types.Fixer{
+		audio.NewFade(),
 		audio.NewRepeat(),
 		audio.NewSilence(),
 		audio.NewNone(),
