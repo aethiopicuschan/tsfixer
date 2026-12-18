@@ -153,7 +153,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
   cgo-free-build:
-    needs: go-test
+    needs: [changes, go-test]
     if: needs.changes.outputs.go == 'true'
     name: CGO-free build (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest
