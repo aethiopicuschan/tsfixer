@@ -44,7 +44,10 @@ func (t *Trim) Description() string {
 //
 // A picture that is cut off by the end of the input is kept as it is, and
 // so are PES packets with packets that are still scrambled. Running the
-// fixer over its own output changes nothing. Input bytes outside the 188
+// fixer over its own output changes nothing: zero stuffing marks where it
+// removed rows, which tells them from rows that a loss without a gap joined.
+// Output of versions that did not write these marks can lose the row in
+// front of a removed band when it passes again. Input bytes outside the 188
 // byte packet grid are dropped, see ts.NewTransformer.
 func (t *Trim) Fix(input io.Reader) (output io.Reader, err error) {
 	output = transform(input, t.strategy)
@@ -74,6 +77,10 @@ func (t *Trim) strategy() (s strategy) {
 // of a start code is always legal. Behind the last row it is left out: a
 // strict decoder takes zero bytes there for the start of another slice that
 // never comes.
+//
+// The same stuffing marks the places where something was removed behind a
+// slice or in front of the first slice that is left (see appendTrimmed), so
+// that the output is assessed as it was meant when it passes again.
 const trimStuffing = 4
 
 // trimStrategy is the strategy of the Trim fixer.
@@ -137,26 +144,48 @@ func dropped(a *assessment) (drop []bool, marked bool) {
 }
 
 // appendTrimmed appends the parts from first to last (exclusive) of a unit
-// that drop does not mark to dst. If they end with a slice that is not known
-// to be in the last row of its picture, zero stuffing follows (see
-// trimStuffing).
+// that drop does not mark to dst. Zero stuffing (see trimStuffing) follows
+// a slice that is not known to be in the last row of its picture if the
+// parts end with it or if something was removed behind it, and a header if
+// something was removed between it and a slice. The stuffing marks the
+// place for the next assessment (see marked): there the parts that are
+// adjacent now were not adjacent in the stream, and rows that do not follow
+// each other are no sign of a loss.
 func appendTrimmed(dst []byte, a *assessment, drop []bool, first int, last int) (payload []byte) {
 	payload = dst
-	// open reports that the payload ends with a slice that is not known to
-	// be in the last row of its picture.
-	open := false
+	// previous is the latest part that was appended, or nil.
+	var previous *part
 	for i := first; i < last; i++ {
-		if p := &a.parts[i]; !drop[i] {
-			payload = append(payload, a.unit.Payload[p.start:p.end]...)
-			open = p.isSlice()
-			if open && p.picture != noPicture {
-				rows := len(a.pictures[p.picture].rows)
-				open = rows == 0 || p.row() != rows
-			}
+		if drop[i] {
+			continue
 		}
+		p := &a.parts[i]
+		if previous != nil && !adjacent(previous, p) && (openSlice(a, previous) || (!previous.isSlice() && p.isSlice())) && !stuffed(payload) {
+			payload = append(payload, make([]byte, trimStuffing)...)
+		}
+		payload = append(payload, a.unit.Payload[p.start:p.end]...)
+		previous = p
 	}
-	if open && !stuffed(payload) {
+	if previous != nil && openSlice(a, previous) && !stuffed(payload) {
 		payload = append(payload, make([]byte, trimStuffing)...)
+	}
+	return
+}
+
+// adjacent reports whether part q directly follows part p in the stream:
+// in the same run between two boundaries, with nothing in between.
+func adjacent(p *part, q *part) (ok bool) {
+	ok = p.segment == q.segment && p.end == q.start
+	return
+}
+
+// openSlice reports whether p is a slice that is not known to be in the last row
+// of its picture.
+func openSlice(a *assessment, p *part) (ok bool) {
+	ok = p.isSlice()
+	if ok && p.picture != noPicture {
+		rows := len(a.pictures[p.picture].rows)
+		ok = rows == 0 || p.row() != rows
 	}
 	return
 }

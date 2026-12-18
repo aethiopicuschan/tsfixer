@@ -235,15 +235,18 @@ func (c *assessor) breaks(u *ts.Unit) (offsets []int) {
 //     runs into a loss counts as terminated if its syntax ends with the
 //     last macroblock of its row. The slices of a row together must cover
 //     it from the first to the last macroblock. A row with a broken slice
-//     is given up as a whole.
+//     is given up as a whole. A well-formed slice that two pieces of rows
+//     form is told by what follows it (see spliced).
+//   - Other start codes must be allowed where they stand (see allowed): the
+//     bytes around a loss of 16 packets can form any code.
 //   - Where the syntax cannot be read (a chrominance format other than
 //     4:2:0), a slice must instead be followed, in its run, by a slice of
 //     the same or the next row, or by the end of the picture if it is in
 //     the last row, and the first slice behind a break must begin its row.
 //   - A slice needs an intact picture_header and picture_coding_extension.
 //     After a boundary or a row jump the slices belong to the same picture
-//     only if the unit as a whole is coherent (see coherent); otherwise they
-//     are orphans.
+//     only if the unit as a whole is coherent (see coherent) or the jump is
+//     where the Trim fixer removed rows; otherwise they are orphans.
 func (c *assessor) assess(u *ts.Unit, state decodeState, next *ts.Unit) (a *assessment) {
 	a = &assessment{unit: u, nextDelta: unknownDelta, lostAfter: unknownCount, before: state}
 	if continues(u) {
@@ -425,9 +428,11 @@ func (a *assessment) attribute(state *decodeState, slice *m2vsyntax.Slice) {
 				// slice of a later row is what a picture looks like
 				// whose broken rows were removed before (the Trim
 				// fixer): nothing is missing between the two but whole
-				// rows.
-				removed := jump && row > lastRow && !crossed && i > 0 && a.parts[i-1].picture == current &&
-					a.parts[i-1].isSlice() && a.parts[i-1].checked && a.parts[i-1].intact
+				// rows. So is a header that the Trim fixer marked
+				// because it removed the rows behind it.
+				previous := &a.parts[max(i-1, 0)]
+				removed := jump && row > lastRow && !crossed && i > 0 && previous.picture == current && previous.intact &&
+					((previous.isSlice() && previous.checked) || (previous.end == p.start && marked(previous.data(payload))))
 				if open || ((crossed || jump) && !removed && (!coherent() || row <= lastRow)) {
 					// The picture header of these slices is not the one
 					// in front of them.
@@ -519,8 +524,8 @@ func (a *assessment) attribute(state *decodeState, slice *m2vsyntax.Slice) {
 			}
 		default:
 			// Other extensions, user data, sequence_end_code: they belong
-			// to what they follow.
-			if current == noPicture || !follows {
+			// to what they follow, where they may stand at all.
+			if current == noPicture || !follows || !allowed(p.code, a.pictures[current].firstSlice != noPicture) {
 				continue
 			}
 			p.picture = current
@@ -549,6 +554,59 @@ func (a *assessment) reference(pic *picture, state *decodeState) {
 	}
 	state.previous = state.last
 	state.last = reference{valid: true, temporalReference: pic.header.temporalReference, group: state.group}
+}
+
+// allowed reports whether a start code other than those of slices and of the
+// headers that begin a picture may stand within a picture (ISO/IEC 13818-2,
+// 6.2.2): sequence_end_code anywhere, user data and extensions only in front
+// of the first slice (afterSlices tells that slices precede it). Any other
+// code is what the bytes around a loss of a multiple of 16 transport
+// packets form, which leaves no gap. A decoder that splits the stream into
+// pictures (FFmpeg) ends the picture at such a code and drops the slices
+// behind it.
+func allowed(code byte, afterSlices bool) (ok bool) {
+	switch code {
+	case codeSequenceEnd:
+		ok = true
+	case codeUserData, codeExtension:
+		ok = !afterSlices
+	}
+	return
+}
+
+// marked reports whether the data of an element ends with the zero stuffing
+// the Trim fixer writes behind what it kept where it removed something
+// (see appendTrimmed). Broadcast streams do not end slices like that.
+func marked(data []byte) (ok bool) {
+	ok = len(data) >= trimStuffing && onlyZeros(data[len(data)-trimStuffing:])
+	return
+}
+
+// spliced reports whether the slice part i of pic, whose syntax was checked,
+// is the beginning of one row joined to the end of a later one. A loss of a
+// multiple of 16 transport packets from the middle of a slice leaves no gap,
+// and the bytes behind it can happen to complete the syntax of the slice up
+// to the last macroblock of its row. What follows tells it: the slice of a
+// row more than one below, which begins its row, or the header of another
+// picture although the slice is not in the last row. The Trim fixer leaves
+// the same pattern where it removed rows, which is why it marks the slice
+// (see marked).
+func (a *assessment) spliced(i int, pic *picture) (ok bool) {
+	p := &a.parts[i]
+	if len(pic.rows) == 0 || i+1 >= len(a.parts) || marked(p.data(a.unit.Payload)) {
+		return
+	}
+	next := &a.parts[i+1]
+	if next.segment != p.segment || next.start != p.end {
+		return
+	}
+	switch {
+	case next.isSlice():
+		ok = next.row() > p.row()+1 && next.row() <= len(pic.rows) && next.checked && next.intact && next.firstColumn == 0
+	case next.code == codePicture || next.code == codeGroup || next.code == codeSequence:
+		ok = next.intact && p.row() != len(pic.rows)
+	}
+	return
 }
 
 // follows reports whether the slice part i continues the slice part in
@@ -612,7 +670,11 @@ func (a *assessment) judge(state *decodeState) {
 			case !pic.decodable:
 				p.intact = false
 			case p.checked:
-				// Its syntax tells that it is complete, whatever follows.
+				// Its syntax tells that it is complete, unless what
+				// follows shows that it is made of two pieces.
+				if a.spliced(i, pic) {
+					p.intact = false
+				}
 			case i+1 < pic.last && a.parts[i+1].isSlice():
 				// Followed by a slice of the same picture: it has to be in
 				// the same row or in the next one.

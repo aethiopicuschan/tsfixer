@@ -206,6 +206,10 @@ type frameSpec struct {
 	// The group_of_pictures_header and the picture_header follow in the
 	// second packet, and the slices are not aligned with the packets.
 	spill int
+	// tight leaves out the zero stuffing behind the slices, so that every
+	// slice ends where the next start code begins, as in broadcast streams.
+	// The slices are not aligned with the packets then.
+	tight bool
 }
 
 // payloadSize is the number of payload bytes of a transport packet without
@@ -303,7 +307,7 @@ func codedPicture(spec frameSpec, seed int, packetsPerSlice int, pesHeaderSize i
 				QuantiserScaleCode: quantiser,
 			})
 		}
-		for len(es)-start < packetsPerSlice*payloadSize {
+		for !spec.tight && len(es)-start < packetsPerSlice*payloadSize {
 			es = append(es, 0)
 		}
 	}
