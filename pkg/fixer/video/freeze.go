@@ -57,6 +57,9 @@ func (f *Freeze) Description() string {
 //     at one place, and nothing is filled across a discontinuity. A PES
 //     packet that arrives behind its successor next to damage is removed,
 //     because its place was filled by then.
+//   - A PES packet that lost its first packets can leave its picture
+//     behind the picture of the PES packet in front, in one unit. Each of
+//     the two is treated as if it were alone, so an intact one stays.
 //
 // The video is interlaced: the two fields of a frame are taken a field
 // period apart, and a frame that is simply shown again makes a moving scene
@@ -266,7 +269,63 @@ func (s *freezeStrategy) decide(a *assessment) (out outcome) {
 		out.keep = true
 		return
 	}
-	s.settle(a, pic, &out)
+	if len(a.pictures) > 1 {
+		s.settleEach(a, pts, dts, &out)
+		return
+	}
+	s.settle(a, pic, pts, dts, true, &out)
+	return
+}
+
+// settleEach settles the pictures of a damaged unit that holds more than one
+// picture, one after the other. That is what a loss of the first packets of
+// a PES packet leaves: the pictures behind the loss join the unit in front.
+// The pictures behind the first one have no time stamps of their own; they
+// follow it a frame period apart, and a reference picture among them is
+// presented as long after it is decoded as the latest one. Whatever becomes
+// of them goes into the one PES packet of the unit, like the Trim fixer
+// leaves them there.
+func (s *freezeStrategy) settleEach(a *assessment, pts ts.Timestamp, dts ts.Timestamp, out *outcome) {
+	var payload []byte
+	drop, _ := dropped(a)
+	for index := range a.pictures {
+		pic := &a.pictures[index]
+		if index > 0 {
+			dts = dts.Add(s.sequence.framePeriod)
+			pts = s.presentation(pic, dts)
+			s.clock = dts
+		}
+		if !s.started {
+			// The stream was reset by a picture in front.
+			payload = appendTrimmed(payload, a, drop, pic.first, pic.last)
+			continue
+		}
+		var settled outcome
+		s.settle(a, pic, pts, dts, false, &settled)
+		for _, pes := range settled.pes {
+			payload = append(payload, pes.Payload...)
+		}
+	}
+	ahead := out.ahead
+	*out = replacement(a, payload)
+	out.ahead = ahead
+}
+
+// presentation returns the presentation time of a picture behind the first
+// one of its unit, which has no time stamps of its own, from its decode time.
+// A picture without headers is a reference picture if the pattern of the
+// stream says so (see fill).
+func (s *freezeStrategy) presentation(pic *picture, dts ts.Timestamp) (pts ts.Timestamp) {
+	pts = dts
+	reference := pic.decodable && pic.header.codingType != pictureTypeB
+	if !pic.decodable {
+		period := s.sequence.framePeriod
+		distance := max(roundDiv(s.reorder, period), 1)
+		reference = roundDiv(dts.Sub(s.anchorTime), period)%distance == 0
+	}
+	if reference {
+		pts = dts.Add(s.reorder)
+	}
 	return
 }
 
@@ -283,24 +342,36 @@ func (s *freezeStrategy) start(a *assessment, pic *picture) (ok bool) {
 	return
 }
 
-// settle decides what becomes of the picture of a unit that has its place
-// on the time line. pic is the first picture of the unit or nil.
-func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
+// settle decides what becomes of a picture of a unit that has its place on
+// the time line at pts and dts. If whole is set, the unit holds no other
+// picture, and pic is that picture or nil if there is none. Otherwise the
+// unit holds more pictures (see settleEach), and out only receives PES
+// packets, of which nothing but the payload counts.
+func (s *freezeStrategy) settle(a *assessment, pic *picture, pts ts.Timestamp, dts ts.Timestamp, whole bool, out *outcome) {
 	u := a.unit
-	dts, pts := u.Header.DecodeTime(), u.Header.PTS
-	codingType := s.codingType(u, pic)
+	codingType := s.codingType(pic, pts, dts)
 	// usable reports that the picture is complete, whatever follows it in
 	// the unit.
 	usable := !a.damaged || (pic != nil && pic.frame() && pic.missing == 0 && len(pic.rows) > 0)
 	bidirectional := codingType == pictureTypeB
 	replaced := s.poisoned || (bidirectional && s.leading)
-	if a.after.hasSequence && a.after.sequence != s.sequence && (codingType != pictureTypeI || !usable) {
+	// after is the sequence in force behind the headers of the picture.
+	after := a.after
+	if !whole && pic.hasSequence {
+		after.sequence, after.hasSequence = pic.sequence, true
+	}
+	if after.hasSequence && after.sequence != s.sequence && (codingType != pictureTypeI || !usable) {
 		// A sequence of another format began with a picture that cannot
 		// be used. No picture of that format exists to repeat, and a
 		// picture of the old format behind the new sequence_header would
 		// be invalid: the stream is only trimmed up to its next intact I
 		// picture.
 		s.reset()
+		if !whole {
+			drop, _ := dropped(a)
+			out.pes = []ts.PES{{Payload: appendTrimmed(nil, a, drop, pic.first, pic.last)}}
+			return
+		}
 		ahead := out.ahead
 		*out = trimmed(a)
 		out.ahead = ahead
@@ -308,6 +379,10 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 	}
 	if a.damaged && u.Closed == ts.CloseEndOfStream && len(u.Gaps) == 0 && !replaced {
 		// Cut off by the end of the recording, not by a loss.
+		if !whole {
+			out.pes = []ts.PES{{Payload: pictureBytes(a, pic)}}
+			return
+		}
 		out.keep = true
 		return
 	}
@@ -347,7 +422,11 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 		// The sequence_header of a replaced I picture stays, its
 		// group_of_pictures_header goes.
 		var payload []byte
-		for i := 0; pic != nil && i < pic.last; i++ {
+		first, last := 0, 0
+		if pic != nil {
+			first, last = pic.first, pic.last
+		}
+		for i := first; i < last; i++ {
 			p := &a.parts[i]
 			if p.code == codeGroup || p.code == codePicture {
 				break
@@ -368,10 +447,22 @@ func (s *freezeStrategy) settle(a *assessment, pic *picture, out *outcome) {
 	}
 }
 
-// codingType returns the picture_coding_type of the picture of u: the one
-// of its header, or, if the header is lost, what the time stamps tell. A
-// reference picture is decoded before it is presented, a B picture is not.
-func (s *freezeStrategy) codingType(u *ts.Unit, pic *picture) (codingType uint8) {
+// pictureBytes returns the bytes of the unit of a from the first part of pic
+// up to the first part behind it, whatever they hold.
+func pictureBytes(a *assessment, pic *picture) (data []byte) {
+	end := len(a.unit.Payload)
+	if pic.last < len(a.parts) {
+		end = a.parts[pic.last].start
+	}
+	data = a.unit.Payload[a.parts[pic.first].start:end]
+	return
+}
+
+// codingType returns the picture_coding_type of pic, which is presented at
+// pts and decoded at dts: the one of its header, or, if the header is lost,
+// what the time stamps tell. A reference picture is decoded before it is
+// presented, a B picture is not.
+func (s *freezeStrategy) codingType(pic *picture, pts ts.Timestamp, dts ts.Timestamp) (codingType uint8) {
 	if pic != nil && pic.decodable {
 		codingType = pic.header.codingType
 		if codingType != pictureTypeI && codingType != pictureTypeB {
@@ -380,7 +471,7 @@ func (s *freezeStrategy) codingType(u *ts.Unit, pic *picture) (codingType uint8)
 		return
 	}
 	codingType = pictureTypeB
-	if s.reorder == 0 || u.Header.DecodeTime() != u.Header.PTS {
+	if s.reorder == 0 || dts != pts {
 		codingType = pictureTypeP
 	}
 	return

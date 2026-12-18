@@ -200,6 +200,12 @@ type frameSpec struct {
 	slice func(row int, quantiser uint8) (es []byte)
 	// extend, if not nil, changes the picture_coding_extension.
 	extend func(e *video.PictureCodingExtension)
+	// spill puts user data behind the sequence headers of an I picture that
+	// fills the first transport packet and runs that many bytes into the
+	// second one, like a sequence_header with quantiser matrices does it.
+	// The group_of_pictures_header and the picture_header follow in the
+	// second packet, and the slices are not aligned with the packets.
+	spill int
 }
 
 // payloadSize is the number of payload bytes of a transport packet without
@@ -241,6 +247,12 @@ func codedPicture(spec frameSpec, seed int, packetsPerSlice int, pesHeaderSize i
 			headers[index] = headers[index]&^0x06 | 0x04
 		}
 		es = append(es, headers...)
+		if spec.spill > 0 {
+			es = append(es, 0, 0, 1, video.CodeUserData)
+			for len(es)+pesHeaderSize < payloadSize+spec.spill {
+				es = append(es, 0x55)
+			}
+		}
 		es = append(es, groupHeader(spec.closed)...)
 	}
 	es = video.AppendPictureHeader(es, video.PictureHeader{

@@ -94,18 +94,28 @@ func trimmed(a *assessment) (out outcome) {
 		out.keep = true
 		return
 	}
-	// drop marks the parts that are left out: those that are not intact,
-	// and the headers of pictures that have no intact slice left. A picture
-	// without slices is no picture, and a decoder that splits the stream at
-	// the slices (FFmpeg) would decode the next picture with a mixture of
-	// both headers.
-	drop := make([]bool, len(a.parts))
+	drop, changed := dropped(a)
 	// A unit with a loss is written anew even if every part of it is
 	// intact, so that its packets are continuous again.
-	changed := a.unit.HeaderLost || a.stray || len(a.unit.Gaps) > 0
+	changed = changed || a.unit.HeaderLost || a.stray || len(a.unit.Gaps) > 0
+	if !changed {
+		out.keep = true
+		return
+	}
+	out = replacement(a, appendTrimmed(nil, a, drop, 0, len(a.parts)))
+	return
+}
+
+// dropped marks the parts of a unit that trimming leaves out: those that are
+// not intact, and the headers of pictures that have no intact slice left. A
+// picture without slices is no picture, and a decoder that splits the stream
+// at the slices (FFmpeg) would decode the next picture with a mixture of
+// both headers. marked reports that a part is marked.
+func dropped(a *assessment) (drop []bool, marked bool) {
+	drop = make([]bool, len(a.parts))
 	for i := range a.parts {
 		drop[i] = !a.parts[i].intact
-		changed = changed || drop[i]
+		marked = marked || drop[i]
 	}
 	for index := range a.pictures {
 		pic := &a.pictures[index]
@@ -120,18 +130,22 @@ func trimmed(a *assessment) (out outcome) {
 		}
 		for i := started; slices == 0 && i < pic.last; i++ {
 			drop[i] = true
-			changed = true
+			marked = true
 		}
 	}
-	if !changed {
-		out.keep = true
-		return
-	}
-	var payload []byte
+	return
+}
+
+// appendTrimmed appends the parts from first to last (exclusive) of a unit
+// that drop does not mark to dst. If they end with a slice that is not known
+// to be in the last row of its picture, zero stuffing follows (see
+// trimStuffing).
+func appendTrimmed(dst []byte, a *assessment, drop []bool, first int, last int) (payload []byte) {
+	payload = dst
 	// open reports that the payload ends with a slice that is not known to
 	// be in the last row of its picture.
 	open := false
-	for i := range a.parts {
+	for i := first; i < last; i++ {
 		if p := &a.parts[i]; !drop[i] {
 			payload = append(payload, a.unit.Payload[p.start:p.end]...)
 			open = p.isSlice()
@@ -144,7 +158,6 @@ func trimmed(a *assessment) (out outcome) {
 	if open && !stuffed(payload) {
 		payload = append(payload, make([]byte, trimStuffing)...)
 	}
-	out = replacement(a, payload)
 	return
 }
 

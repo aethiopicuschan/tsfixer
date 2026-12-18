@@ -169,9 +169,10 @@ type assessment struct {
 	// unit in 90 kHz ticks, or unknownDelta if there is no next unit or the
 	// time stamps cannot be compared.
 	nextDelta int64
-	// lostAfter is the number of pictures missing between the picture of
+	// lostAfter is the number of pictures missing between the pictures of
 	// this unit and the one of the next unit according to nextDelta and the
-	// frame period (0 if none), or unknownCount. It is a plain time stamp
+	// frame period (0 if none), or unknownCount. Every picture that starts
+	// in the unit takes one frame period. It is a plain time stamp
 	// difference: a fixer should only act on it when damaged, orphans or
 	// ts.Unit.LostBefore of the next unit give evidence of a loss.
 	lostAfter int
@@ -275,6 +276,12 @@ func (c *assessor) assess(u *ts.Unit, state decodeState, next *ts.Unit) (a *asse
 	}
 	a.attribute(&state, &c.slice)
 	a.judge(&state)
+	if a.lostAfter > 0 && len(a.pictures) > 1 {
+		// The pictures behind the first one of the unit take their places
+		// on the time line: a loss of the first packets of PES packets
+		// joins their pictures to the unit in front.
+		a.lostAfter = max(a.lostAfter-(len(a.pictures)-1), 0)
+	}
 	a.after = state
 	return
 }
